@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { Fragment, useState, useEffect, useRef, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { formatPrice } from "@/lib/utils";
 import { getImageSrc } from "@/lib/image-helpers";
 import FavoriteButton from "@/components/store/FavoriteButton";
@@ -15,7 +16,7 @@ interface Product {
     basePrice: string; // Serialized Decimal
     images: string[];
     category: { name: string; slug: string };
-    variants: any[];
+    variants: { image: string | null }[];
     discountText?: string;
     discountedPrice?: string; // Add this
 }
@@ -56,6 +57,15 @@ const SORT_OPTIONS = [
     { label: "İndirim Oranı", value: "discount_desc" },
 ];
 
+function getPageLinks(current: number, total: number) {
+    const pages = total <= 7
+        ? Array.from({ length: total }, (_, index) => index + 1)
+        : [...new Set([1, current - 1, current, current + 1, total])]
+            .filter(page => page >= 1 && page <= total).sort((a, b) => a - b);
+
+    return pages.map((page, index) => ({ page, gap: index > 0 && page - pages[index - 1] > 1 }));
+}
+
 export default function ProductsClient({
     products,
     categories,
@@ -66,6 +76,28 @@ export default function ProductsClient({
 }: ProductsClientProps) {
     const router = useRouter();
     const searchParams = useSearchParams();
+    const query = searchParams.toString();
+    const currentHref = query ? `/urunler?${query}` : "/urunler";
+    const [pending, startTransition] = useTransition();
+    const [request, setRequest] = useState<{ href: string; page?: number } | null>(null);
+    const [showPending, setShowPending] = useState(false);
+    const titleRef = useRef<HTMLHeadingElement>(null);
+
+    useEffect(() => {
+        if (!pending || !request) return;
+        const timer = window.setTimeout(() => setShowPending(true), 180);
+        return () => window.clearTimeout(timer);
+    }, [pending, request]);
+
+    useEffect(() => {
+        if (pending || !request) return;
+        if (request.page !== undefined && request.href === currentHref) {
+            titleRef.current?.scrollIntoView({ block: "start" });
+            titleRef.current?.focus({ preventScroll: true });
+        }
+        setRequest(null);
+        setShowPending(false);
+    }, [currentHref, pending, request]);
 
     // Sidebar State
     const [isFilterOpen, setIsFilterOpen] = useState(false);
@@ -74,16 +106,15 @@ export default function ProductsClient({
     // Initial Values
     const initialMinPrice = searchParams.get("minPrice") || "";
     const initialMaxPrice = searchParams.get("maxPrice") || "";
-    const initialSort = searchParams.get("sort") || "recommended";
-    const initialQ = searchParams.get("q") || "";
+    const sort = searchParams.get("sort") || "recommended";
+    const qParam = searchParams.get("q") || "";
+    const appliedCats = searchParams.getAll("cat");
 
     // Local Filter State
     const [selectedCats, setSelectedCats] = useState<string[]>([]);
     const [selectedAttributes, setSelectedAttributes] = useState<Record<string, string[]>>({});
     const [minPrice, setMinPrice] = useState(initialMinPrice);
     const [maxPrice, setMaxPrice] = useState(initialMaxPrice);
-    const [sort, setSort] = useState(initialSort);
-    const [qParam, setQParam] = useState(initialQ);
 
     // Accordion State for Filters
     const [openSections, setOpenSections] = useState<Record<string, boolean>>({
@@ -116,57 +147,38 @@ export default function ProductsClient({
 
         setMinPrice(searchParams.get("minPrice") || "");
         setMaxPrice(searchParams.get("maxPrice") || "");
-        setSort(searchParams.get("sort") || "recommended");
-        setQParam(searchParams.get("q") || "");
     }, [searchParams, attributes]);
 
-    const updateURL = (newParams: Record<string, string | string[] | null>) => {
-        const params = new URLSearchParams();
+    const navigate = (params: URLSearchParams, page?: number) => {
+        const href = params.size ? `/urunler?${params}` : "/urunler";
+        if (href === currentHref || (pending && request?.href === href)) return;
+        setShowPending(false);
+        setRequest({ href, page });
+        startTransition(() => router.push(href, { scroll: false }));
+    };
 
-        // 1. Maintain existing params that aren't being updated? 
-        // No, we rebuild based on state + newParams override for clean control
-        // But here we are passing *overrides*.
-        // Actually best to rebuild from current State + Overrides.
+    const pageParams = (page: number) => {
+        const params = new URLSearchParams(query);
+        if (page === 1) params.delete("page");
+        else params.set("page", String(page));
+        return params;
+    };
 
-        // Let's create a consolidated state object
-        const finalCats = "cat" in newParams ? (newParams.cat as string[]) : selectedCats;
-        const finalMin = "minPrice" in newParams ? newParams.minPrice : minPrice;
-        const finalMax = "maxPrice" in newParams ? newParams.maxPrice : maxPrice;
-        const finalSort = "sort" in newParams ? newParams.sort : sort;
-        const finalQ = "q" in newParams ? newParams.q : qParam;
-
-        // Attributes
-        const finalAttrs = { ...selectedAttributes };
-        // If newParams contains attribute updates
-        Object.keys(newParams).forEach(key => {
-            if (attributes.some(a => a.slug === key)) {
-                finalAttrs[key] = newParams[key] as string[];
-            }
-        });
-
-        // Construct URLSearchParams
-        finalCats.forEach(c => params.append("cat", c));
-        if (finalMin) params.set("minPrice", finalMin as string);
-        if (finalMax) params.set("maxPrice", finalMax as string);
-        if (finalSort) params.set("sort", finalSort as string);
-        if (finalQ) params.set("q", finalQ as string);
-
-        Object.entries(finalAttrs).forEach(([slug, values]) => {
-            values.forEach(v => params.append(slug, v));
-        });
-
-        // Page reset on filter change
-        if (!newParams.page) {
-            params.set("page", "1");
-        } else {
-            params.set("page", newParams.page as string);
-        }
-
-        router.push(`/urunler?${params.toString()}`);
+    const filterParams = () => {
+        const params = pageParams(1);
+        for (const key of ["cat", "minPrice", "maxPrice", ...attributes.map(attribute => attribute.slug)]) params.delete(key);
+        return params;
     };
 
     const applyFilters = () => {
-        updateURL({}); // Uses current state
+        const params = filterParams();
+        selectedCats.forEach(category => params.append("cat", category));
+        if (minPrice) params.set("minPrice", minPrice);
+        if (maxPrice) params.set("maxPrice", maxPrice);
+        for (const [slug, values] of Object.entries(selectedAttributes)) {
+            values.forEach(value => params.append(slug, value));
+        }
+        navigate(params);
         setIsFilterOpen(false);
     };
 
@@ -175,8 +187,7 @@ export default function ProductsClient({
         setSelectedAttributes({});
         setMinPrice("");
         setMaxPrice("");
-        // Direct push to clear, but maintain search query if exists
-        router.push(qParam ? `/urunler?q=${qParam}` : "/urunler");
+        navigate(filterParams());
     };
 
     const toggleCategory = (slug: string) => {
@@ -202,19 +213,21 @@ export default function ProductsClient({
     };
 
     const handleSortChange = (value: string) => {
-        setSort(value);
         setIsSortOpen(false);
-        updateURL({ sort: value });
+        if (value === sort) return;
+        const params = pageParams(1);
+        params.set("sort", value);
+        navigate(params);
     };
 
     // Derived Title
     const getPageTitle = () => {
         if (qParam) return `"${qParam}" İçin Sonuçlar`;
-        if (selectedCats.length === 0) return "Tüm Ürünler";
+        if (appliedCats.length === 0) return "Tüm Ürünler";
         const names = categories
-            .filter(c => selectedCats.includes(c.slug))
+            .filter(c => appliedCats.includes(c.slug))
             .map(c => c.name);
-        return names.join(", ");
+        return names.join(", ") || "Tüm Ürünler";
     };
 
     // Close dropdowns
@@ -225,6 +238,32 @@ export default function ProductsClient({
         }
         return () => window.removeEventListener('click', handleClickOutside);
     }, [isSortOpen]);
+
+    const pendingPage = pending && showPending ? request?.page : undefined;
+    const pageControl = (page: number, label: string, content: ReactNode, className = "") => {
+        const base = `inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full border px-2 text-xs font-bold tabular-nums outline-offset-4 transition-[color,background-color,border-color,transform] duration-[120ms] motion-reduce:transition-none ${className}`;
+        if (page === currentPage) {
+            return <span aria-current="page" aria-label={label} className={`${base} border-primary bg-primary text-white`}>{content}</span>;
+        }
+        if (page < 1 || page > totalPages) {
+            return <span role="link" aria-disabled="true" aria-label={label} className={`${base} border-gray-200 text-gray-500`}>{content}</span>;
+        }
+
+        const params = pageParams(page);
+        return (
+            <Link
+                href={params.size ? `/urunler?${params}` : "/urunler"}
+                scroll={false}
+                prefetch={false}
+                onNavigate={event => { event.preventDefault(); navigate(params, page); }}
+                aria-label={label}
+                data-pending={pendingPage === page || undefined}
+                className={`${base} text-primary hover:border-primary focus-visible:outline-2 focus-visible:outline-primary motion-safe:active:scale-95 ${pendingPage === page ? "border-primary bg-primary/5" : "border-gray-200"}`}
+            >
+                {content}
+            </Link>
+        );
+    };
 
     return (
         <main className="max-w-[1440px] w-full mx-auto px-2 sm:px-3 md:px-6 lg:px-12 pt-24 md:pt-28 pb-20 md:pb-24 relative overflow-x-hidden md:overflow-x-visible">
@@ -355,8 +394,8 @@ export default function ProductsClient({
                         <span className="material-symbols-outlined text-[12px] md:text-[14px]">chevron_right</span>
                         <span className="text-primary font-medium">Koleksiyon</span>
                     </nav>
-                    <h1 className="text-2xl sm:text-3xl md:text-4xl font-light tracking-tight text-primary capitalize break-words">{getPageTitle()}</h1>
-                    <p className="text-primary/40 text-xs md:text-sm">Toplam {totalItems} ürün</p>
+                    <h1 ref={titleRef} tabIndex={-1} className="scroll-mt-24 text-2xl sm:text-3xl md:text-4xl font-light tracking-tight text-primary capitalize break-words focus-visible:outline-2 focus-visible:outline-offset-4">{getPageTitle()}</h1>
+                    <p className="text-primary/60 text-xs md:text-sm">{pending && showPending && !request?.page ? "Ürünler güncelleniyor…" : `Toplam ${totalItems} ürün`}</p>
                 </div>
 
                 <div className="flex items-center flex-wrap gap-2 sm:gap-4 w-full">
@@ -396,6 +435,12 @@ export default function ProductsClient({
                 </div>
             </div>
 
+            <p role="status" aria-atomic="true" className="sr-only">
+                {pending && showPending
+                    ? (pendingPage ? `Sayfa ${pendingPage} yükleniyor.` : "Ürünler güncelleniyor.")
+                    : `${totalItems} ürün${totalPages > 1 ? `, sayfa ${currentPage} / ${totalPages}` : ""}.`}
+            </p>
+            <div aria-busy={pending}>
             {products.length === 0 ? (
                 <div className="text-center py-32 bg-gray-50 rounded-lg border border-dashed border-gray-200">
                     <span className="material-symbols-outlined text-4xl text-gray-300 mb-4">search_off</span>
@@ -408,7 +453,7 @@ export default function ProductsClient({
             ) : (
                 <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-x-2 sm:gap-x-3 md:gap-x-6 gap-y-6 sm:gap-y-8 md:gap-y-12 w-full">
                     {products.map((product) => {
-                        const displayImage = getImageSrc(product.images[0] || product.variants.find((v: any) => v.image)?.image || null);
+                        const displayImage = getImageSrc(product.images[0] || product.variants.find(variant => variant.image)?.image || null);
                         return (
                             <Link key={product.id} href={`/urunler/${product.slug}`} className="group relative flex flex-col overflow-hidden rounded-[8px] sm:rounded-xl bg-white shadow-sm ring-1 ring-primary/5 transition-all hover:shadow-md w-full">
                                 <div className="relative aspect-[4/5] overflow-hidden bg-primary/5">
@@ -449,20 +494,29 @@ export default function ProductsClient({
                     })}
                 </div>
             )}
+            </div>
 
             {totalPages > 1 && (
-                <div className="mt-20 flex justify-center items-center gap-2">
-                    {/* Simplified Pagination for now, ideally rebuild logic with new updateURL */}
-                    {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-                        <button
-                            key={p}
-                            onClick={() => updateURL({ page: p.toString() })}
-                            className={`w-10 h-10 flex items-center justify-center rounded-full text-xs font-bold transition-all ${currentPage === p ? "bg-primary text-white border-primary" : "border border-gray-200 hover:border-gray-400 text-gray-600"}`}
-                        >
-                            {p}
-                        </button>
-                    ))}
-                </div>
+                <nav aria-label="Ürün sayfaları" className="mt-14 sm:mt-20">
+                    <div className="flex items-center justify-center gap-2">
+                        {pageControl(currentPage - 1, "Önceki sayfa", <><ChevronLeft aria-hidden="true" size={16} /><span className="sm:hidden">Önceki</span></>)}
+                        <span aria-current="page" aria-label={`Sayfa ${currentPage} / ${totalPages}`} className="min-w-16 whitespace-nowrap px-2 text-center text-sm font-bold tabular-nums sm:hidden">
+                            {currentPage} / {totalPages}
+                        </span>
+                        <div className="hidden items-center gap-2 sm:flex">
+                            {getPageLinks(currentPage, totalPages).map(({ page, gap }) => (
+                                <Fragment key={page}>
+                                    {gap && <span aria-hidden="true" className="px-1 text-sm text-gray-500">…</span>}
+                                    {pageControl(page, `Sayfa ${page}`, page)}
+                                </Fragment>
+                            ))}
+                        </div>
+                        {pageControl(currentPage + 1, "Sonraki sayfa", <><span className="sm:hidden">Sonraki</span><ChevronRight aria-hidden="true" size={16} /></>)}
+                    </div>
+                    <p aria-hidden="true" className="mt-2 min-h-4 text-center text-xs text-gray-600">
+                        {pendingPage !== undefined ? `Sayfa ${pendingPage} yükleniyor…` : ""}
+                    </p>
+                </nav>
             )}
         </main>
     );

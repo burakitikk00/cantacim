@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import ProductsClient from "./ProductsClient";
 import { Prisma } from "@prisma/client";
 import { getActiveCampaigns, getBestDiscountForProduct } from "@/lib/discounts";
+import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export default async function ProductsPage({
             ? [rawCat]
             : [];
 
-    const currentPage = typeof page === "string" ? parseInt(page) : 1;
+    const requestedPage = typeof page === "string" && /^[1-9]\d*$/.test(page) ? Number(page) : 1;
     const itemsPerPage = 24;
 
     const min = typeof minPrice === "string" ? parseFloat(minPrice) : undefined;
@@ -100,6 +101,17 @@ export default async function ProductsPage({
 
     const totalItems = await db.product.count({ where });
     const totalPages = Math.ceil(totalItems / itemsPerPage);
+    const currentPage = Math.min(requestedPage, Math.max(1, totalPages));
+
+    if (page !== undefined && page !== String(currentPage)) {
+        const query = new URLSearchParams();
+        for (const [key, value] of Object.entries(params)) {
+            if (key === "page" || value === undefined) continue;
+            for (const entry of Array.isArray(value) ? value : [value]) query.append(key, entry);
+        }
+        if (currentPage > 1) query.set("page", String(currentPage));
+        redirect(query.size ? `/urunler?${query}` : "/urunler");
+    }
 
     // For discount sort, we need to fetch all matching products to sort by calculated discount
     const fetchAll = isDiscountSort;
@@ -118,7 +130,7 @@ export default async function ProductsPage({
                 }
             }
         },
-        orderBy: isDiscountSort ? { createdAt: "desc" } : orderBy,
+        orderBy: [orderBy, { id: "asc" }],
         ...(fetchAll ? {} : {
             skip: (currentPage - 1) * itemsPerPage,
             take: itemsPerPage,
