@@ -5,6 +5,7 @@ import Link from "next/link";
 import { formatPrice } from "@/lib/utils";
 import { getImageSrc } from "@/lib/image-helpers";
 import FavoriteButton from "@/components/store/FavoriteButton";
+import ImageWithPlaceholder from "@/components/store/ImageWithPlaceholder";
 import { useCartStore } from "@/store/cart";
 import { addToCart, subscribeStockNotification, submitReview } from "./actions";
 
@@ -186,7 +187,7 @@ export default function ProductDetailClient({
     const uniqueVariantImages = Array.from(new Set(variantImages));
     const displayImages = [...product.images, ...uniqueVariantImages];
 
-    const mainImage = getImageSrc(selectedVariant?.image || displayImages[selectedImgIndex] || null);
+    const mainImage = getImageSrc(displayImages[selectedImgIndex]);
     const isOutOfStock = selectedVariant ? selectedVariant.stock === 0 : false;
     const allVariantsOutOfStock = product.variants.length > 0 && product.variants.every(v => v.stock === 0);
 
@@ -333,8 +334,11 @@ export default function ProductDetailClient({
                     {/* Thumbnails */}
                     <div className="flex flex-row md:flex-col gap-3 md:gap-4 w-full md:w-16 shrink-0 no-scrollbar overflow-x-auto md:overflow-y-auto snap-x max-h-none md:max-h-[500px]">
                         {displayImages.map((img, i) => (
-                            <div
+                            <button
+                                type="button"
                                 key={i}
+                                aria-label={`Görsel ${i + 1}`}
+                                aria-pressed={selectedImgIndex === i}
                                 onClick={() => {
                                     setSelectedImgIndex(i);
                                     // If a variant matches this image, select it
@@ -350,23 +354,26 @@ export default function ProductDetailClient({
                                         }
                                     }
                                 }}
-                                className={`aspect-[3/4] w-[4.5rem] md:w-full shrink-0 snap-start bg-gray-50 rounded-lg overflow-hidden cursor-pointer transition-all ${selectedImgIndex === i ? "ring-1 ring-primary" : "hover:ring-1 hover:ring-gray-300"}`}
+                                className={`relative aspect-[3/4] w-[4.5rem] md:w-full shrink-0 snap-start bg-gray-50 rounded-lg overflow-hidden cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${selectedImgIndex === i ? "ring-1 ring-primary" : "hover:ring-1 hover:ring-gray-300"}`}
                             >
-                                <img
-                                    alt={`${product.name} thumbnail ${i + 1}`}
-                                    className="w-full h-full object-cover"
+                                <ImageWithPlaceholder
+                                    alt=""
                                     src={getImageSrc(img)}
+                                    loading="lazy"
                                 />
-                            </div>
+                            </button>
                         ))}
                     </div>
 
                     {/* Main Image */}
-                    <div className="flex-1 aspect-[3/4] max-h-[600px] w-full bg-[#f9fafb] rounded-xl overflow-hidden group">
-                        <img
+                    <div className="relative flex-1 aspect-[3/4] max-h-[600px] w-full bg-[#f9fafb] rounded-xl overflow-hidden group">
+                        <ImageWithPlaceholder
                             alt={product.name}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 cursor-pointer"
+                            className="motion-safe:group-hover:scale-105"
                             src={mainImage}
+                            fetchPriority="high"
+                            loading="eager"
+                            retainPrevious
                         />
                     </div>
                 </div>
@@ -627,10 +634,12 @@ export default function ProductDetailClient({
                         {recommendedProducts.map((r) => (
                             <Link key={r.id} href={`/urunler/${r.slug}`} className="group relative flex flex-col overflow-hidden rounded-lg md:rounded-xl bg-white shadow-sm ring-1 ring-primary/5 transition-all hover:shadow-md">
                                 <div className="relative aspect-[4/5] overflow-hidden bg-primary/5">
-                                    <img
+                                    <ImageWithPlaceholder
                                         alt={r.name}
-                                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                        className="motion-safe:group-hover:scale-105"
                                         src={getImageSrc(r.images[0] || null)}
+                                        loading="lazy"
+                                        decoding="async"
                                     />
                                     <FavoriteButton productId={r.id} variant="overlay" />
                                 </div>

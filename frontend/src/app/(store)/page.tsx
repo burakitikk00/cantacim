@@ -154,7 +154,7 @@ export default async function HomePage() {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                     {categories.slice(0, 3).map((cat) => (
                         <Link key={cat.id} href={`/urunler?cat=${cat.slug}`} className="group cursor-pointer relative aspect-[3/4] overflow-hidden block">
-                            <ImageWithPlaceholder alt={cat.name} className="w-full h-full object-cover transition-all duration-700 group-hover:scale-110" src={getImageSrc(cat.image)} loading="lazy" decoding="async" />
+                            <ImageWithPlaceholder alt={cat.name} className="motion-safe:group-hover:scale-110" src={getImageSrc(cat.image)} loading="lazy" decoding="async" />
                             <div className="absolute inset-0 bg-gradient-to-t from-primary/60 to-transparent z-10" />
                             <div className="absolute bottom-8 left-8 z-20">
                                 <h3 className="text-white text-2xl font-bold mb-2">{cat.name}</h3>
@@ -187,7 +187,7 @@ export default async function HomePage() {
                             <Link key={p.id} href={`/urunler/${p.slug}`} className="min-w-[180px] sm:min-w-[240px] md:min-w-[320px]">
                                 <div className="group relative flex flex-col overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-primary/5 transition-all hover:shadow-md cursor-pointer h-full">
                                     <div className="relative aspect-[4/5] overflow-hidden bg-primary/5">
-                                        <ImageWithPlaceholder alt={p.name} className="w-full h-full object-cover transition-all duration-500 group-hover:scale-105" src={p.img} loading="lazy" decoding="async" />
+                                        <ImageWithPlaceholder alt={p.name} className="motion-safe:group-hover:scale-105" src={p.img} loading="lazy" decoding="async" />
                                         <button className="absolute right-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-primary shadow-sm backdrop-blur transition-colors hover:bg-red-50 hover:text-red-500 opacity-0 group-hover:opacity-100 duration-300">
                                             <span className="material-symbols-outlined fill text-lg">favorite</span>
                                         </button>

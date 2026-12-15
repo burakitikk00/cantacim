@@ -22,14 +22,16 @@ const DANGEROUS_PROTOCOLS = [
     "data:application/",
 ];
 
+export const IMAGE_FALLBACK_SRC = "/placeholder.jpg";
+
 export function getImageSrc(url: string | null | undefined): string {
-    if (!url) return "/placeholder.jpg";
+    if (!url) return IMAGE_FALLBACK_SRC;
 
     // Zararlı protokol kontrolü
     const lowerUrl = url.toLowerCase().trim();
     for (const protocol of DANGEROUS_PROTOCOLS) {
         if (lowerUrl.startsWith(protocol)) {
-            return "/placeholder.jpg";
+            return IMAGE_FALLBACK_SRC;
         }
     }
 
@@ -45,7 +47,7 @@ export function getImageSrc(url: string | null | undefined): string {
             return url;
         }
         // Güvenli olmayan uzantı (örn: .js, .php, .html)
-        return "/placeholder.jpg";
+        return IMAGE_FALLBACK_SRC;
     }
 
     // Eski base64 — sadece image/ MIME türlerini kabul et
@@ -55,11 +57,11 @@ export function getImageSrc(url: string | null | undefined): string {
 
     // data: ile başlayan diğer tüm türleri reddet (data:text/html vb.)
     if (url.startsWith("data:")) {
-        return "/placeholder.jpg";
+        return IMAGE_FALLBACK_SRC;
     }
 
     // Fallback — eğer bilinmeyen bir format ise placeholder döndür
-    return "/placeholder.jpg";
+    return IMAGE_FALLBACK_SRC;
 }
 
 /**

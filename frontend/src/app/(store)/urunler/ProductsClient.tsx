@@ -452,7 +452,7 @@ export default function ProductsClient({
                 </div>
             ) : (
                 <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-x-2 sm:gap-x-3 md:gap-x-6 gap-y-6 sm:gap-y-8 md:gap-y-12 w-full">
-                    {products.map((product) => {
+                    {products.map((product, index) => {
                         const displayImage = getImageSrc(product.images[0] || product.variants.find(variant => variant.image)?.image || null);
                         return (
                             <Link key={product.id} href={`/urunler/${product.slug}`} className="group relative flex flex-col overflow-hidden rounded-[8px] sm:rounded-xl bg-white shadow-sm ring-1 ring-primary/5 transition-all hover:shadow-md w-full">
@@ -460,9 +460,9 @@ export default function ProductsClient({
                                     <ImageWithPlaceholder
                                         src={displayImage}
                                         alt={product.name}
-                                        loading="lazy"
+                                        loading={index < 2 ? "eager" : "lazy"}
                                         decoding="async"
-                                        className="h-full w-full object-cover transition-all duration-500 group-hover:scale-105"
+                                        className="motion-safe:group-hover:scale-105"
                                     />
                                     <FavoriteButton productId={product.id} variant="overlay" />
                                 </div>
