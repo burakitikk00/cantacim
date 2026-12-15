@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { ArrowUpRight, Gem, Heart, Menu, Search, ShoppingBag, UserRound, X } from "lucide-react";
+import StoreDrawer from "./StoreDrawer";
 import { useCartStore } from "@/store/cart";
 import { useSession, signOut } from "next-auth/react";
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -9,14 +11,23 @@ import NotificationBell from "./NotificationBell";
 import Image from "next/image";
 import { searchProducts } from "@/app/actions/search";
 
+const storeLinks = [
+    { href: "/urunler", label: "Koleksiyon" },
+    { href: "/urunler?cat=cantalar", label: "Çantalar" },
+    { href: "/urunler?cat=gozlukler", label: "Gözlükler" },
+    { href: "/hikayemiz", label: "Hikayemiz" },
+    { href: "/iletisim", label: "İletişim" },
+];
+
 export default function Navbar() {
     const count = useCartStore((s) => s.items.length);
     const { data: session, status } = useSession();
+    const [isMenuOpen, setIsMenuOpen] = useState(false);
     const [isAuthOpen, setIsAuthOpen] = useState(false);
+    const [authIntent, setAuthIntent] = useState<"account" | "/sepet" | "/hesap/favorilerim" | null>(null);
     const [favoriteCount, setFavoriteCount] = useState(0);
     const [isProfileOpen, setIsProfileOpen] = useState(false);
     const [isLoggingOut, setIsLoggingOut] = useState(false);
-    const profileRef = useRef<HTMLDivElement>(null);
     
     // Search states
     const [searchQuery, setSearchQuery] = useState("");
@@ -62,19 +73,6 @@ export default function Navbar() {
         };
     }, [fetchFavoriteCount]);
 
-    // Dış tıklamada profil menüsünü kapat
-    useEffect(() => {
-        const handleClickOutside = (event: MouseEvent) => {
-            if (profileRef.current && !profileRef.current.contains(event.target as Node)) {
-                setIsProfileOpen(false);
-            }
-        };
-        if (isProfileOpen) {
-            document.addEventListener("mousedown", handleClickOutside);
-        }
-        return () => document.removeEventListener("mousedown", handleClickOutside);
-    }, [isProfileOpen]);
-
     // Outside click for search
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
@@ -115,22 +113,20 @@ export default function Navbar() {
         return () => clearTimeout(timeoutId);
     }, [searchQuery]);
 
-    const handleAuthAction = (e: React.MouseEvent) => {
-        if (!isAuthenticated) {
-            e.preventDefault();
-            setIsAuthOpen(true);
-        }
+    const handleAuthAction = (event: React.MouseEvent<HTMLAnchorElement>, destination: "/sepet" | "/hesap/favorilerim") => {
+        if (isAuthenticated) return;
+        event.preventDefault();
+        setAuthIntent(destination);
+        setIsAuthOpen(true);
     };
 
-    const handleProfileClick = (e: React.MouseEvent) => {
-        if (!isAuthenticated) {
-            e.preventDefault();
+    function handleProfileClick() {
+        if (isAuthenticated) setIsProfileOpen(true);
+        else {
+            setAuthIntent("account");
             setIsAuthOpen(true);
-        } else {
-            e.preventDefault();
-            setIsProfileOpen(!isProfileOpen);
         }
-    };
+    }
 
     const handleLogout = async () => {
         setIsLoggingOut(true);
@@ -143,35 +139,28 @@ export default function Navbar() {
     };
 
     return (
-        <header className="fixed top-0 left-0 right-0 z-50 border-b border-primary/5 glass-header">
-            <div className="max-w-[1440px] mx-auto px-6 h-20 flex items-center justify-between">
+        <header className="store-navbar fixed top-0 left-0 right-0 z-50 border-b border-primary/5 glass-header">
+            <div className="max-w-[1440px] mx-auto px-2 sm:px-6 h-20 flex items-center justify-between gap-1">
                 {/* Left: Logo & Navigation */}
-                <div className="flex items-center gap-12 relative z-10">
-                    <Link href="/" className="text-2xl font-extrabold tracking-tighter flex items-center gap-2">
-                        <span className="material-symbols-outlined text-3xl">diamond</span>
+                <div className="flex items-center gap-1 sm:gap-3 lg:gap-12 relative z-10 min-w-0">
+                    <button type="button" className="size-11 lg:hidden grid place-items-center" aria-label="Alışveriş menüsü" aria-expanded={isMenuOpen} aria-controls="store-navigation" onClick={() => setIsMenuOpen(true)}>
+                        <Menu size={21} strokeWidth={1.6} />
+                    </button>
+                    <Link href="/" className="text-lg sm:text-2xl font-extrabold tracking-tighter flex items-center gap-1 sm:gap-2 whitespace-nowrap">
+                        <Gem className="hidden min-[370px]:block sm:size-7" aria-hidden="true" size={19} strokeWidth={1.65} />
                         L&apos;ELITE
                     </Link>
-                    <nav className={`hidden lg:flex items-center gap-8 transition-opacity duration-300 ${isSearchOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
-                        <Link href="/urunler" className="text-sm font-medium hover:text-primary/60 transition-colors">
-                            Koleksiyon
-                        </Link>
-                        <Link href="/urunler?cat=cantalar" className="text-sm font-medium hover:text-primary/60 transition-colors">
-                            Çantalar
-                        </Link>
-                        <Link href="/urunler?cat=gozlukler" className="text-sm font-medium hover:text-primary/60 transition-colors">
-                            Gözlükler
-                        </Link>
-                        <Link href="/hikayemiz" className="text-sm font-medium hover:text-primary/60 transition-colors">
-                            Hikayemiz
-                        </Link>
-                        <Link href="/iletisim" className="text-sm font-medium hover:text-primary/60 transition-colors">
-                            İletişim
-                        </Link>
+                    <nav aria-label="Mağaza" inert={isSearchOpen} className={`hidden lg:flex items-center gap-8 transition-opacity duration-200 ${isSearchOpen ? "opacity-0" : "opacity-100"}`}>
+                        {storeLinks.map(({ href, label }) => (
+                            <Link key={href} href={href} className="text-sm font-medium underline-offset-8 hover:underline">{label}</Link>
+                        ))}
                     </nav>
                 </div>
 
                 {/* Full Width Search Overlay */}
                 <div 
+                    inert={!isSearchOpen}
+                    onKeyDown={(event) => { if (event.key === "Escape") { setIsSearchOpen(false); searchTriggerRef.current?.focus(); } }}
                     className={`absolute inset-0 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md z-[60] flex items-center justify-center px-4 md:px-6 transition-all duration-300 ease-in-out ${
                         isSearchOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
                     }`}
@@ -179,18 +168,18 @@ export default function Navbar() {
                     <div ref={searchRef} className="relative w-full max-w-3xl flex items-center gap-3 md:gap-4">
                         <form
                             action="/urunler" 
-                            className="flex-1 flex items-center bg-white dark:bg-zinc-900 border border-primary/10 shadow-lg rounded-full overflow-hidden h-12"
+                            className="min-w-0 flex-1 flex items-center bg-white dark:bg-zinc-900 border border-primary/10 shadow-lg rounded-full overflow-hidden h-12"
                             onSubmit={(e) => {
                                 if (!searchQuery.trim()) e.preventDefault();
                             }}
                         >
-                            <span className="material-symbols-outlined pl-4 pr-2 text-primary/50">search</span>
+                            <Search aria-hidden="true" size={20} className="ml-4 mr-2 shrink-0 text-primary/60" />
                             <input
                                 ref={searchInputRef}
                                 name="q"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
-                                className="flex-1 border-none bg-transparent focus:ring-0 text-base py-0 h-full !outline-none shadow-none"
+                                className="min-w-0 flex-1 border-none bg-transparent focus:ring-0 text-base py-0 h-full !outline-none shadow-none"
                                 placeholder="Marka, ürün ara..."
                                 type="text"
                                 autoComplete="off"
@@ -207,7 +196,7 @@ export default function Navbar() {
                             onClick={() => setIsSearchOpen(false)}
                             className="w-10 h-10 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-zinc-800 rounded-full transition-colors flex-shrink-0"
                         >
-                            <span className="material-symbols-outlined">close</span>
+                            <X aria-hidden="true" size={22} strokeWidth={1.6} />
                         </button>
 
                         {/* Search Results Dropdown */}
@@ -293,82 +282,33 @@ export default function Navbar() {
                 </div>
 
                 {/* Right: Actions */}
-                <div className="flex items-center gap-6 relative z-10">
+                <div className="flex items-center gap-0 lg:gap-2 relative z-10">
                     {/* Search Trigger Icon */}
                     <button
+                        aria-label="Ürün ara"
+                        aria-expanded={isSearchOpen}
                         ref={searchTriggerRef}
                         onClick={(e) => {
                             e.stopPropagation();
                             setIsSearchOpen(true);
                             setTimeout(() => searchInputRef.current?.focus(), 50);
                         }}
-                        className="hover:opacity-60 transition-opacity flex items-center justify-center"
+                        className="hover:opacity-60 transition-opacity flex size-11 items-center justify-center"
                     >
-                        <span className="material-symbols-outlined">search</span>
+                        <Search aria-hidden="true" size={22} strokeWidth={1.6} />
                     </button>
-                    {/* Profile Dropdown */}
-                    <div className="relative" ref={profileRef}>
-                        <button
-                            onClick={handleProfileClick}
-                            className="hover:opacity-60 transition-opacity"
-                        >
-                            <span className="material-symbols-outlined">person</span>
-                        </button>
-
-                        {/* Dropdown Menu */}
-                        {isProfileOpen && isAuthenticated && (
-                            <div
-                                className="absolute right-0 top-full mt-4 w-56 bg-white rounded-2xl shadow-[0_10px_40px_rgba(0,0,0,0.15)] ring-1 ring-black/5 overflow-hidden z-50"
-                                style={{ animation: "profileDropdownIn 0.2s ease-out" }}
-                            >
-                                <div className="py-2">
-                                    <Link
-                                        href="/hesap/ayarlar"
-                                        onClick={() => setIsProfileOpen(false)}
-                                        className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-primary/80 hover:bg-primary/[0.03] transition-colors"
-                                    >
-                                        <span className="material-symbols-outlined text-lg">settings</span>
-                                        Hesap Ayarları
-                                    </Link>
-                                    <Link
-                                        href="/hesap/siparisler"
-                                        onClick={() => setIsProfileOpen(false)}
-                                        className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-primary/80 hover:bg-primary/[0.03] transition-colors"
-                                    >
-                                        <span className="material-symbols-outlined text-lg">package_2</span>
-                                        Siparişlerim
-                                    </Link>
-                                    <Link
-                                        href="/hesap/bilgilerim"
-                                        onClick={() => setIsProfileOpen(false)}
-                                        className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-primary/80 hover:bg-primary/[0.03] transition-colors"
-                                    >
-                                        <span className="material-symbols-outlined text-lg">person</span>
-                                        Profilim
-                                    </Link>
-                                </div>
-                                <div className="border-t border-primary/5">
-                                    <button
-                                        onClick={handleLogout}
-                                        disabled={isLoggingOut}
-                                        className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-red-500 hover:bg-red-50 transition-colors w-full disabled:opacity-50"
-                                    >
-                                        <span className="material-symbols-outlined text-lg">logout</span>
-                                        {isLoggingOut ? "Çıkış yapılıyor..." : "Çıkış Yap"}
-                                    </button>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-
-                    <NotificationBell isAuthenticated={isAuthenticated} />
+                    <button type="button" aria-label="Hesabım" aria-expanded={isProfileOpen || (isAuthOpen && authIntent === "account")} onClick={handleProfileClick} className="hover:opacity-60 transition-opacity flex size-11 items-center justify-center">
+                        <UserRound aria-hidden="true" size={22} strokeWidth={1.6} />
+                    </button>
+                    <div className="hidden min-[370px]:block"><NotificationBell isAuthenticated={isAuthenticated} /></div>
 
                     <Link
+                        aria-label="Favorilerim"
                         href="/hesap/favorilerim"
-                        onClick={handleAuthAction}
-                        className="hover:opacity-60 transition-opacity relative"
+                        onClick={event => handleAuthAction(event, "/hesap/favorilerim")}
+                        className="hover:opacity-60 transition-opacity relative flex size-11 items-center justify-center"
                     >
-                        <span className="material-symbols-outlined">favorite</span>
+                        <Heart aria-hidden="true" size={22} strokeWidth={1.6} />
                         {favoriteCount > 0 && (
                             <span className="absolute -top-1 -right-1 bg-primary text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center">
                                 {favoriteCount}
@@ -377,11 +317,12 @@ export default function Navbar() {
                     </Link>
 
                     <Link
+                        aria-label="Sepetim"
                         href="/sepet"
-                        onClick={handleAuthAction}
-                        className="hover:opacity-60 transition-opacity relative"
+                        onClick={event => handleAuthAction(event, "/sepet")}
+                        className="hover:opacity-60 transition-opacity relative flex size-11 items-center justify-center"
                     >
-                        <span className="material-symbols-outlined">shopping_bag</span>
+                        <ShoppingBag aria-hidden="true" size={22} strokeWidth={1.6} />
                         {count > 0 && (
                             <span className="absolute -top-1 -right-1 bg-primary text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center">
                                 {count}
@@ -390,7 +331,22 @@ export default function Navbar() {
                     </Link>
                 </div>
             </div>
-            <AuthSidebar isOpen={isAuthOpen} onClose={() => setIsAuthOpen(false)} />
+            <StoreDrawer id="store-navigation" title="Alışveriş" open={isMenuOpen} onDismiss={() => setIsMenuOpen(false)}>
+                <nav className="store-drawer-nav" aria-label="Mobil mağaza">
+                    {storeLinks.map(({ href, label }) => (
+                        <Link key={href} href={href} onClick={() => setIsMenuOpen(false)}>{label}<ArrowUpRight size={19} strokeWidth={1.4} /></Link>
+                    ))}
+                </nav>
+            </StoreDrawer>
+            <StoreDrawer id="store-account" title="Hesabım" side="right" open={isProfileOpen && isAuthenticated} onDismiss={() => setIsProfileOpen(false)}>
+                <nav className="store-drawer-nav" aria-label="Hesap menüsü">
+                    <Link href="/hesap/bilgilerim" onClick={() => setIsProfileOpen(false)}>Profilim <ArrowUpRight size={19} /></Link>
+                    <Link href="/hesap/siparisler" onClick={() => setIsProfileOpen(false)}>Siparişlerim <ArrowUpRight size={19} /></Link>
+                    <Link href="/hesap/ayarlar" onClick={() => setIsProfileOpen(false)}>Hesap Ayarları <ArrowUpRight size={19} /></Link>
+                    <button type="button" onClick={handleLogout} disabled={isLoggingOut}>{isLoggingOut ? "Çıkış yapılıyor…" : "Çıkış yap"}</button>
+                </nav>
+            </StoreDrawer>
+            {authIntent && <AuthSidebar isOpen={isAuthOpen} destination={authIntent} onClose={() => setIsAuthOpen(false)} />}
 
             {/* Dropdown animation */}
             <style jsx>{`

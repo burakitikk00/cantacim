@@ -1,3 +1,4 @@
+import "./editorial.css";
 import Navbar from "@/components/store/Navbar";
 import Footer from "@/components/store/Footer";
 

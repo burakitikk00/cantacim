@@ -8,6 +8,7 @@ import Link from "next/link";
 interface AuthFormProps {
     onSuccess?: () => void;
     isModal?: boolean;
+    redirectTo?: string;
 }
 
 const PASSWORD_RULES = [
@@ -18,14 +19,14 @@ const PASSWORD_RULES = [
     { regex: /[^A-Za-z0-9]/, label: "En az bir özel karakter" },
 ];
 
-export default function AuthForm({ onSuccess, isModal = false }: AuthFormProps) {
+export default function AuthForm({ onSuccess, isModal = false, redirectTo }: AuthFormProps) {
     const [isLogin, setIsLogin] = useState(true);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     const [success, setSuccess] = useState("");
     const router = useRouter();
     const searchParams = useSearchParams();
-    const callbackUrl = searchParams.get("callbackUrl") || "/";
+    const callbackUrl = redirectTo || searchParams.get("callbackUrl") || "/";
 
     const [formData, setFormData] = useState({
         name: "",

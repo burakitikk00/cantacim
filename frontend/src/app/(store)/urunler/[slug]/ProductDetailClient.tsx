@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
+import { Bell, CircleAlert, Check, ChevronRight, Plus, ShoppingBag, Star, X } from "lucide-react";
+import ProductGallery from "@/components/store/ProductGallery";
 import { formatPrice } from "@/lib/utils";
 import { getImageSrc } from "@/lib/image-helpers";
 import FavoriteButton from "@/components/store/FavoriteButton";
@@ -67,6 +69,37 @@ interface ProductDetailClientProps {
     reviewableOrderId: string | null;
 }
 
+function ratingLabel(rating: number) {
+    return "5 üzerinden " + rating.toLocaleString("tr-TR", { maximumFractionDigits: 1 });
+}
+
+function RatingStar({ size, fill }: { size: number; fill: number }) {
+    if (fill === 100) {
+        return <Star size={size} fill="currentColor" stroke="none" className="text-[#e69a00]" aria-hidden="true" />;
+    }
+
+    const emptyStar = <Star size={size} strokeWidth={1.45} className="text-[#777671]" aria-hidden="true" />;
+    if (fill === 0) return emptyStar;
+
+    return (
+        <span className="relative inline-flex">
+            {emptyStar}
+            <Star size={size} fill="currentColor" stroke="none" className="absolute inset-0 text-[#e69a00]" aria-hidden="true"
+                style={{ clipPath: `inset(0 ${100 - fill}% 0 0)` }} />
+        </span>
+    );
+}
+
+function RatingStars({ rating, size = 16 }: { rating: number; size?: number }) {
+    return (
+        <span className="inline-flex items-center gap-px align-middle" role="img" aria-label={ratingLabel(rating)}>
+            {[0, 1, 2, 3, 4].map(index => (
+                <RatingStar key={index} size={size} fill={Math.min(1, Math.max(0, rating - index)) * 100} />
+            ))}
+        </span>
+    );
+}
+
 export default function ProductDetailClient({
     product,
     discount,
@@ -84,6 +117,19 @@ export default function ProductDetailClient({
     const [alertType, setAlertType] = useState<'success' | 'error'>('error');
     const [notifyRequested, setNotifyRequested] = useState(false);
     const [isAddingToCart, setIsAddingToCart] = useState(false);
+    const [actionsVisible, setActionsVisible] = useState(true);
+    const [variantPrompt, setVariantPrompt] = useState<{ attribute: string; value?: string; highlighted: boolean } | null>(null);
+    const variantCueTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const buyBarRef = useRef<HTMLDivElement>(null);
+    const actionsRef = useRef<HTMLDivElement>(null);
+    const optionsRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        const observer = new IntersectionObserver(([entry]) => setActionsVisible(entry.intersectionRatio >= .9), { threshold: .9 });
+        const node = actionsRef.current;
+        if (node) observer.observe(node);
+        return () => observer.disconnect();
+    }, []);
 
     // Review form
     const [reviewRating, setReviewRating] = useState(0);
@@ -99,6 +145,10 @@ export default function ProductDetailClient({
         if (notified) setNotifyRequested(true);
     }, [product.id]);
 
+    useEffect(() => () => {
+        if (variantCueTimer.current) clearTimeout(variantCueTimer.current);
+    }, []);
+
     // Auto-hide alert
     useEffect(() => {
         if (alertMessage) {
@@ -113,60 +163,40 @@ export default function ProductDetailClient({
         variant.attributes.forEach((attr) => {
             const attrName = attr.attribute.name;
             if (!acc[attrName]) {
-                acc[attrName] = { hasColor: !!attr.attribute.hasColor, values: [] };
+                acc[attrName] = [];
             }
-            if (!acc[attrName].values.find((v) => v.slug === attr.attributeValue.slug)) {
-                acc[attrName].values.push(attr.attributeValue);
+            if (!acc[attrName].find((v) => v.slug === attr.attributeValue.slug)) {
+                acc[attrName].push(attr.attributeValue);
             }
         });
         return acc;
-    }, {} as Record<string, { hasColor: boolean; values: { value: string; slug: string; colorCode?: string | null }[] }>);
+    }, {} as Record<string, ProductVariant["attributes"][number]["attributeValue"][]>);
 
-    // Check if a specific attribute value has stock
-    const isAttributeValueInStock = (attrName: string, valueSlug: string) => {
-        // Find all variants matching this attribute value + currently selected others
-        const matchingVariants = product.variants.filter(v => {
-            const hasThisValue = v.attributes.some(a => a.attribute.name === attrName && a.attributeValue.slug === valueSlug);
-            if (!hasThisValue) return false;
-
-            // Check other selected attributes
-            return Object.entries(selectedAttributes).every(([key, val]) => {
-                if (key === attrName) return true; // skip self
-                return v.attributes.some(a => a.attribute.name === key && a.attributeValue.slug === val);
-            });
+    function matchingOptions(attrName: string, valueSlug: string) {
+        return product.variants.filter(variant => {
+            if (!variant.attributes.some(({ attribute, attributeValue }) => attribute.name === attrName && attributeValue.slug === valueSlug)) return false;
+            return Object.entries(selectedAttributes).every(([key, value]) => key === attrName
+                || variant.attributes.some(({ attribute, attributeValue }) => attribute.name === key && attributeValue.slug === value));
         });
+    }
 
-        return matchingVariants.some(v => v.stock > 0);
-    };
+    function handleAttributeSelect(attrName: string, valueSlug: string) {
+        const variant = matchingOptions(attrName, valueSlug).find(option => option.stock > 0);
+        if (!variant) return;
 
-    // Handle attribute selection
-    const handleAttributeSelect = (attrName: string, valueSlug: string) => {
-        // Check stock before allowing selection
-        if (!isAttributeValueInStock(attrName, valueSlug)) return;
-
-        const newAttributes = { ...selectedAttributes, [attrName]: valueSlug };
-        setSelectedAttributes(newAttributes);
-
-        // Try to find a matching variant
-        const variant = product.variants.find((v) => {
-            return Object.entries(newAttributes).every(([key, value]) => {
-                return v.attributes.some((attr) => attr.attribute.name === key && attr.attributeValue.slug === value);
-            });
-        });
-
-        if (variant) {
-            setSelectedVariant(variant);
-            // Auto-switch to variant image if available
-            if (variant.image) {
-                const idx = displayImages.indexOf(variant.image);
-                if (idx !== -1) {
-                    setSelectedImgIndex(idx);
-                }
-            }
-        } else {
-            setSelectedVariant(null);
+        if (variantPrompt?.attribute === attrName) {
+            if (variantCueTimer.current) clearTimeout(variantCueTimer.current);
+            setVariantPrompt(null);
         }
-    };
+
+        const next = { ...selectedAttributes, [attrName]: valueSlug };
+        setSelectedAttributes(next);
+        setSelectedVariant(variant);
+        if (variant.image) {
+            const photoIndex = displayImages.indexOf(variant.image);
+            if (photoIndex >= 0) setSelectedImgIndex(photoIndex);
+        }
+    }
 
     // Determine current display values
     const currentPrice = selectedVariant ? selectedVariant.price : product.basePrice;
@@ -184,21 +214,15 @@ export default function ProductDetailClient({
     // Combine product images and unique variant images
     const variantImages = product.variants.map(v => v.image).filter((img): img is string => !!img && !product.images.includes(img));
     const uniqueVariantImages = Array.from(new Set(variantImages));
-    const displayImages = [...product.images, ...uniqueVariantImages];
+    const displayImages = [...new Set([...product.images, ...uniqueVariantImages])].filter(image => getImageSrc(image) !== "/placeholder.jpg");
 
-    const mainImage = getImageSrc(selectedVariant?.image || displayImages[selectedImgIndex] || null);
     const isOutOfStock = selectedVariant ? selectedVariant.stock === 0 : false;
     const allVariantsOutOfStock = product.variants.length > 0 && product.variants.every(v => v.stock === 0);
 
-    const handleAddToCart = async () => {
-        // If product has variations but none selected
-        if (hasVariations && !selectedVariant) {
-            setAlertType('error');
-            setAlertMessage("Sepete eklenmedi! Lütfen varyasyon seçiniz.");
-            return;
-        }
+    const variantReady = !hasVariations || (selectedVariant !== null && Object.keys(selectedAttributes).length === Object.keys(allAttributes).length);
 
-        if (isOutOfStock || allVariantsOutOfStock) return;
+    const handleAddToCart = async () => {
+        if (!variantReady || isAddingToCart || isOutOfStock || allVariantsOutOfStock) return;
 
         setIsAddingToCart(true);
         try {
@@ -250,6 +274,50 @@ export default function ProductDetailClient({
         }
     };
 
+    const displayPrice = discountedPrice ?? Number(currentPrice);
+    const unavailable = isOutOfStock || allVariantsOutOfStock;
+    const purchaseLabel = isAddingToCart ? "Ekleniyor…" : alertType === "success" && alertMessage ? "Sepete eklendi" : "Sepete Ekle";
+
+    function handlePurchase() {
+        if (variantReady) {
+            void handleAddToCart();
+            return;
+        }
+
+        const attribute = Object.keys(allAttributes).find(name => !selectedAttributes[name]);
+        if (!attribute) return;
+        const group = Array.from(optionsRef.current?.querySelectorAll("fieldset") ?? [])
+            .find(fieldset => fieldset.dataset.attribute === attribute);
+        const firstOption = group?.querySelector<HTMLButtonElement>("button:not(:disabled)");
+        const value = allAttributes[attribute].find(option =>
+            matchingOptions(attribute, option.slug).some(variant => variant.stock > 0)
+        )?.slug;
+
+        if (variantCueTimer.current) clearTimeout(variantCueTimer.current);
+        setVariantPrompt({ attribute, value, highlighted: true });
+        variantCueTimer.current = setTimeout(() => {
+            setVariantPrompt(prompt => prompt ? { ...prompt, highlighted: false } : null);
+            variantCueTimer.current = null;
+        }, 2000);
+
+        const viewportTop = 90;
+        const barHeight = buyBarRef.current?.dataset.visible === "true" ? buyBarRef.current.offsetHeight : 0;
+        const viewportBottom = window.innerHeight - barHeight - 12;
+        const groupBounds = group?.getBoundingClientRect();
+        const showWholeGroup = groupBounds && groupBounds.height + 28 < viewportBottom - viewportTop;
+        const bounds = showWholeGroup ? groupBounds : firstOption?.getBoundingClientRect();
+        if (bounds) {
+            const bottom = bounds.bottom + (showWholeGroup ? 28 : 0);
+            const delta = bounds.top < viewportTop ? bounds.top - viewportTop : Math.max(0, bottom - viewportBottom);
+            if (delta) window.scrollBy({ top: delta, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+        }
+        firstOption?.focus({ preventScroll: true });
+    }
+
+    const selectedVariantLabel = variantReady
+        ? selectedVariant?.attributes.map(({ attributeValue }) => attributeValue.value).join(" / ")
+        : "Varyasyon seçin";
+
     const handleNotifyMe = async () => {
         if (notifyRequested) return;
         const variantId = selectedVariant?.id || product.variants[0]?.id;
@@ -283,249 +351,116 @@ export default function ProductDetailClient({
         }
     };
 
-    // Stars renderer
-    const renderStars = (rating: number, size = "text-lg") => {
-        const full = Math.floor(rating);
-        const hasHalf = rating - full >= 0.5;
-        const empty = 5 - full - (hasHalf ? 1 : 0);
-        return (
-            <div className="flex text-primary">
-                {Array.from({ length: full }).map((_, i) => (
-                    <span key={`f${i}`} className={`material-symbols-outlined fill-icon ${size}`}>star</span>
-                ))}
-                {hasHalf && <span className={`material-symbols-outlined ${size}`}>star_half</span>}
-                {Array.from({ length: empty }).map((_, i) => (
-                    <span key={`e${i}`} className={`material-symbols-outlined ${size} text-gray-300`}>star</span>
-                ))}
-            </div>
-        );
-    };
-
     return (
-        <main className="max-w-7xl mx-auto px-6 pt-28 md:pt-32 pb-16 relative">
-            {/* Alert Toast */}
-            {alertMessage && (
-                <div className="fixed top-24 right-6 z-[100] animate-slide-in-right">
-                    <div className={`${alertType === 'success' ? 'bg-green-600' : 'bg-red-600'} text-white px-6 py-4 rounded-xl shadow-2xl flex items-center gap-3 max-w-sm`}>
-                        <span className="material-symbols-outlined text-xl">{alertType === 'success' ? 'check_circle' : 'error'}</span>
-                        <p className="text-sm font-medium">{alertMessage}</p>
-                        <button onClick={() => setAlertMessage(null)} className="ml-2 hover:opacity-70">
-                            <span className="material-symbols-outlined text-lg">close</span>
-                        </button>
-                    </div>
+        <main className="product-detail-page w-full min-w-0 mx-auto relative">
+            <div role="status" className="sr-only">{alertMessage}</div>
+            {alertMessage && alertType === "error" && (
+                <div className="pdp-alert">
+                    <p>{alertMessage}</p>
+                    <button type="button" aria-label="Bildirimi kapat" onClick={() => setAlertMessage(null)}><X size={18} /></button>
                 </div>
             )}
 
-            {/* Breadcrumbs */}
-            <nav className="flex flex-wrap items-center gap-1 md:gap-2 text-[10px] md:text-xs font-medium text-gray-400 uppercase tracking-normal md:tracking-widest mb-6 md:mb-12">
-                <Link href="/" className="hover:text-primary transition-colors">Ana Sayfa</Link>
-                <span className="material-symbols-outlined text-xs">chevron_right</span>
-                <Link href="/urunler" className="hover:text-primary transition-colors">Ürünler</Link>
-                <span className="material-symbols-outlined text-xs">chevron_right</span>
-                <Link href={`/urunler?cat=${product.category.slug}`} className="hover:text-primary transition-colors">{product.category.name}</Link>
-                <span className="material-symbols-outlined text-xs text-primary/30">chevron_right</span>
-                <span className="text-primary">{product.name}</span>
+            <nav aria-label="Sayfa konumu" className="pdp-breadcrumb">
+                <Link href="/">Ana sayfa</Link>
+                <ChevronRight aria-hidden="true" size={13} />
+                <Link href={`/urunler?cat=${product.category.slug}`}>{product.category.name}</Link>
+                <ChevronRight aria-hidden="true" size={13} />
+                <span aria-current="page">{product.name}</span>
             </nav>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 max-w-5xl mx-auto">
-                {/* Left Column: Image Gallery */}
-                <div className="flex flex-col-reverse md:flex-row gap-4 md:gap-6 h-fit lg:sticky lg:top-28">
-                    {/* Thumbnails */}
-                    <div className="flex flex-row md:flex-col gap-3 md:gap-4 w-full md:w-16 shrink-0 no-scrollbar overflow-x-auto md:overflow-y-auto snap-x max-h-none md:max-h-[500px]">
-                        {displayImages.map((img, i) => (
-                            <div
-                                key={i}
-                                onClick={() => {
-                                    setSelectedImgIndex(i);
-                                    // If a variant matches this image, select it
-                                    if (selectedVariant?.image !== img) {
-                                        const matchingVariant = product.variants.find(v => v.image === img);
-                                        if (matchingVariant) {
-                                            const newAttrs = { ...selectedAttributes };
-                                            matchingVariant.attributes.forEach(a => {
-                                                newAttrs[a.attribute.name] = a.attributeValue.slug;
-                                            });
-                                            setSelectedAttributes(newAttrs);
-                                            setSelectedVariant(matchingVariant);
-                                        }
-                                    }
-                                }}
-                                className={`aspect-[3/4] w-[4.5rem] md:w-full shrink-0 snap-start bg-gray-50 rounded-lg overflow-hidden cursor-pointer transition-all ${selectedImgIndex === i ? "ring-1 ring-primary" : "hover:ring-1 hover:ring-gray-300"}`}
-                            >
-                                <img
-                                    alt={`${product.name} thumbnail ${i + 1}`}
-                                    className="w-full h-full object-cover"
-                                    src={getImageSrc(img)}
-                                />
-                            </div>
-                        ))}
-                    </div>
-
-                    {/* Main Image */}
-                    <div className="flex-1 aspect-[3/4] max-h-[600px] w-full bg-[#f9fafb] rounded-xl overflow-hidden group">
-                        <img
-                            alt={product.name}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 cursor-pointer"
-                            src={mainImage}
-                        />
+            <div className="product-detail-layout">
+                <div className="product-detail-gallery">
+                    <ProductGallery name={product.name} images={displayImages} index={selectedImgIndex} onSelect={setSelectedImgIndex} />
+                    <div className="pdp-favorite-mobile">
+                        <FavoriteButton productId={product.id} variant="detail" />
                     </div>
                 </div>
-
-                {/* Right Column: Product Info */}
-                <div className="space-y-8 md:space-y-10">
-                    <div className="space-y-3 md:space-y-4">
-                        <h2 className="text-[10px] md:text-sm font-semibold tracking-[0.2em] text-gray-500 uppercase">{product.category.name}</h2>
-                        <h1 className="text-2xl md:text-4xl font-bold tracking-tight text-primary leading-tight">{product.name}</h1>
-                        <div className="flex items-center gap-4">
-                            {renderStars(avgRating)}
-                            <span className="text-[11px] md:text-sm font-medium text-gray-400 underline underline-offset-4 cursor-pointer whitespace-nowrap">
-                                {reviewCount > 0 ? `${reviewCount} Değerlendirme` : "Henüz değerlendirme yok"}
-                            </span>
-                            <div className="h-4 w-px bg-gray-200"></div>
-                            {(isOutOfStock || allVariantsOutOfStock) ? (
-                                <span className="text-xs font-bold text-red-600 uppercase tracking-widest">Tükendi</span>
-                            ) : (
-                                <span className="text-xs font-bold text-green-600 uppercase tracking-widest">Stokta</span>
-                            )}
-                        </div>
-                        <div className="pt-2 md:pt-4 flex items-center gap-4">
-                            <div className="flex flex-col">
-                                {discountedPrice ? (
-                                    <>
-                                        <span className="text-2xl md:text-3xl font-bold text-primary">{formatPrice(discountedPrice)}</span>
-                                        <span className="text-xs md:text-sm text-gray-400 line-through">{formatPrice(Number(currentPrice))}</span>
-                                    </>
-                                ) : (
-                                    <span className="text-2xl md:text-3xl font-bold text-primary">{formatPrice(Number(currentPrice))}</span>
-                                )}
-                            </div>
-                            {discount && (
-                                <span className="text-[10px] md:text-xs font-bold text-red-600 uppercase tracking-widest bg-red-50 px-2.5 py-1 md:px-3 md:py-1.5 rounded-lg border border-red-100">
-                                    {discount.text}
-                                </span>
-                            )}
-                        </div>
+                <div className="product-detail-heading">
+                    <h1>{product.name}</h1>
+                    <div className="pdp-meta">
+                        <a href="#reviews" className="pdp-rating" aria-label={reviewCount ? `${ratingLabel(avgRating)}, ${reviewCount} değerlendirme` : "Henüz değerlendirme yok"}>
+                            <span aria-hidden="true"><RatingStars rating={reviewCount ? avgRating : 0} /></span>
+                            <span>{reviewCount ? `${reviewCount} değerlendirme` : "Henüz değerlendirme yok"}</span>
+                        </a>
+                        <span className="pdp-stock" data-stock={!unavailable}>{unavailable ? "Tükendi" : "Stokta"}</span>
                     </div>
-
-                    {/* Variations */}
-                    {Object.keys(allAttributes).length > 0 && (
-                        <div className="space-y-6 pt-6 border-t border-gray-100">
-                            {Object.entries(allAttributes).map(([attrName, { hasColor, values }]) => (
-                                <div key={attrName}>
-                                    <div className="flex justify-between items-center mb-4">
-                                        <span className="text-xs font-bold uppercase tracking-widest text-primary">
-                                            {attrName}: <span className="text-gray-500 font-normal">{selectedAttributes[attrName] ? values.find(v => v.slug === selectedAttributes[attrName])?.value : "Seçiniz"}</span>
-                                        </span>
-                                    </div>
-                                    <div className="flex flex-wrap gap-3">
-                                        {hasColor ? (
-                                            <div className="flex gap-4">
-                                                {values.map((val) => {
-                                                    const hex = val.colorCode || "#CCCCCC";
-                                                    const isSelected = selectedAttributes[attrName] === val.slug;
-                                                    const inStock = isAttributeValueInStock(attrName, val.slug);
-                                                    return (
-                                                        <button
-                                                            key={val.slug}
-                                                            onClick={() => handleAttributeSelect(attrName, val.slug)}
-                                                            disabled={!inStock}
-                                                            className={`size-10 rounded-full border-2 p-0.5 transition-all relative ${isSelected ? "border-primary" : inStock ? "border-gray-200 hover:border-gray-400" : "border-gray-100 opacity-40 cursor-not-allowed"}`}
-                                                        >
-                                                            <div className="w-full h-full rounded-full" style={{ backgroundColor: hex }}></div>
-                                                            {!inStock && (
-                                                                <div className="absolute inset-0 flex items-center justify-center">
-                                                                    <div className="w-[2px] h-10 bg-gray-400 rotate-45 absolute"></div>
-                                                                </div>
-                                                            )}
-                                                        </button>
-                                                    )
-                                                })}
-                                            </div>
-                                        ) : (
-                                            <div className="grid grid-cols-4 gap-3 w-full">
-                                                {values.map((val) => {
-                                                    const isSelected = selectedAttributes[attrName] === val.slug;
-                                                    const inStock = isAttributeValueInStock(attrName, val.slug);
-                                                    return (
-                                                        <button
-                                                            key={val.slug}
-                                                            onClick={() => handleAttributeSelect(attrName, val.slug)}
-                                                            disabled={!inStock}
-                                                            className={`py-2.5 md:py-3 border text-[11px] md:text-xs font-bold rounded-lg transition-all relative ${isSelected
-                                                                ? "border-primary bg-primary text-white"
-                                                                : inStock
-                                                                    ? "border-gray-200 hover:border-gray-400 text-gray-400"
-                                                                    : "border-gray-100 text-gray-300 line-through cursor-not-allowed bg-gray-50"
-                                                                }`}
-                                                        >
-                                                            {val.value}
-                                                        </button>
-                                                    )
-                                                })}
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                            ))}
+                </div>
+                <div className="product-detail-options">
+                    {hasVariations && (
+                        <div ref={optionsRef} className="pdp-variants">
+                            {Object.entries(allAttributes).map(([attrName, values]) => {
+                                const selected = values.find(val => val.slug === selectedAttributes[attrName]);
+                                const prompt = variantPrompt?.attribute === attrName ? variantPrompt : null;
+                                return (
+                                    <fieldset key={attrName} className="pdp-option" data-attribute={attrName} aria-describedby={prompt ? "pdp-variant-warning" : undefined}>
+                                        <legend>{attrName} <span aria-hidden="true">/</span> <strong aria-live="polite">{selected?.value ?? "Seçiniz"}</strong></legend>
+                                        <div className="pdp-option-row">
+                                            {values.map(val => {
+                                                const available = matchingOptions(attrName, val.slug).some(variant => variant.stock > 0);
+                                                return (
+                                                    <button key={val.slug} type="button" className="pdp-variant" aria-pressed={selected?.slug === val.slug}
+                                                        data-variant-cue={Boolean(prompt?.highlighted && prompt.value === val.slug)}
+                                                        disabled={!available} onClick={() => handleAttributeSelect(attrName, val.slug)}>
+                                                        {val.value}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                        {prompt && <p id="pdp-variant-warning" role="alert" className="pdp-variant-warning"><CircleAlert size={15} aria-hidden="true" /> Sepete eklemek için varyasyon seçin.</p>}
+                                    </fieldset>
+                                );
+                            })}
                         </div>
                     )}
 
-                    {/* Actions */}
-                    <div className="flex gap-3 md:gap-4 pt-2 md:pt-4">
-                        {(isOutOfStock || allVariantsOutOfStock) ? (
-                            <button
-                                onClick={handleNotifyMe}
-                                disabled={notifyRequested}
-                                className={`flex-1 h-14 md:h-16 rounded-lg font-bold uppercase tracking-widest text-[11px] md:text-sm flex items-center justify-center gap-2 transition-colors ${notifyRequested
-                                    ? "bg-gray-200 text-gray-500 cursor-not-allowed"
-                                    : "bg-orange-500 text-white hover:bg-orange-600"
-                                    }`}
-                            >
-                                <span className="material-symbols-outlined text-lg md:text-xl">notifications_active</span>
-                                {notifyRequested ? "Bildirim Kaydınız Alındı" : "Gelince Haber Ver"}
-                            </button>
-                        ) : (
-                            <button
-                                onClick={handleAddToCart}
-                                disabled={isAddingToCart}
-                                className="flex-1 bg-primary text-white h-14 md:h-16 rounded-lg font-bold uppercase tracking-widest text-[11px] md:text-sm hover:bg-black transition-colors flex items-center justify-center gap-2 disabled:opacity-70"
-                            >
-                                <span className="material-symbols-outlined text-lg md:text-xl">shopping_bag</span>
-                                {isAddingToCart ? "Ekleniyor..." : "Sepete Ekle"}
-                            </button>
-                        )}
-                        <FavoriteButton productId={product.id} variant="detail" iconSize="text-xl md:text-2xl" />
+                    <div ref={actionsRef} className="pdp-purchase-summary">
+                        <div className="pdp-price" aria-live="polite" aria-atomic="true">
+                            <strong>{formatPrice(displayPrice)}</strong>
+                            {discountedPrice !== null && <del>{formatPrice(Number(currentPrice))}</del>}
+                            {discount && <span className="pdp-discount">{discount.text}</span>}
+                        </div>
+                        <div className="pdp-purchase">
+                            {unavailable ? (
+                                <button type="button" className="pdp-purchase-button" onClick={handleNotifyMe} disabled={notifyRequested}>
+                                    <Bell size={18} aria-hidden="true" /> {notifyRequested ? "Bildirim kaydınız alındı" : "Gelince haber ver"}
+                                </button>
+                            ) : (
+                                <button type="button" className="pdp-purchase-button" onClick={handlePurchase} disabled={isAddingToCart}>
+                                    {alertType === "success" && alertMessage ? <Check size={18} aria-hidden="true" /> : <ShoppingBag size={18} aria-hidden="true" />}
+                                    {purchaseLabel}
+                                </button>
+                            )}
+                            <div className="pdp-favorite-desktop">
+                                <FavoriteButton productId={product.id} variant="detail" />
+                            </div>
+                        </div>
                     </div>
 
-                    {/* Accordions */}
-                    <div className="pt-8 space-y-px">
-                        <details className="group border-t border-gray-100" open>
-                            <summary className="flex justify-between items-center py-6 cursor-pointer list-none">
-                                <span className="text-xs font-bold uppercase tracking-widest">Ürün Açıklaması</span>
-                                <span className="material-symbols-outlined transition-transform group-open:rotate-180">expand_more</span>
-                            </summary>
-                            <div
-                                className="pb-8 text-sm leading-relaxed text-gray-600"
-                                dangerouslySetInnerHTML={{ __html: product.description || "Açıklama bulunmuyor." }}
-                            />
+                    <div ref={buyBarRef} className="product-buy-bar" data-visible={!actionsVisible && !unavailable}
+                        data-needs-selection={Boolean(variantPrompt)} inert={actionsVisible || unavailable}>
+                        <div className="pdp-buy-bar-summary">
+                            <strong>{formatPrice(displayPrice)}</strong>
+                            {selectedVariantLabel && <span>{selectedVariantLabel}</span>}
+                        </div>
+                        <button type="button" className="pdp-purchase-button" onClick={handlePurchase} disabled={isAddingToCart}>
+                            {alertType === "success" && alertMessage ? <Check size={18} aria-hidden="true" /> : <ShoppingBag size={18} aria-hidden="true" />}
+                            {purchaseLabel}
+                        </button>
+                    </div>
+
+                    <div className="pdp-information">
+                        <details name="product-information">
+                            <summary>Ürün özellikleri <Plus size={17} aria-hidden="true" /></summary>
+                            <div dangerouslySetInnerHTML={{ __html: product.description || "Açıklama bulunmuyor." }} />
                         </details>
-                        <details className="group border-t border-gray-100">
-                            <summary className="flex justify-between items-center py-6 cursor-pointer list-none">
-                                <span className="text-xs font-bold uppercase tracking-widest">Materyal & Bakım</span>
-                                <span className="material-symbols-outlined transition-transform group-open:rotate-180">expand_more</span>
-                            </summary>
-                            <div className="pb-8 text-sm leading-relaxed text-gray-600">
-                                Profesyonel deri temizliği önerilir. Doğrudan güneş ışığına ve neme maruz bırakmayınız.
-                            </div>
+                        <details name="product-information">
+                            <summary>Materyal ve bakım <Plus size={17} aria-hidden="true" /></summary>
+                            <div>Profesyonel deri temizliği önerilir. Doğrudan güneş ışığına ve neme maruz bırakmayınız.</div>
                         </details>
-                        <details className="group border-t border-b border-gray-100">
-                            <summary className="flex justify-between items-center py-6 cursor-pointer list-none">
-                                <span className="text-xs font-bold uppercase tracking-widest">Teslimat & İade</span>
-                                <span className="material-symbols-outlined transition-transform group-open:rotate-180">expand_more</span>
-                            </summary>
-                            <div className="pb-8 text-sm leading-relaxed text-gray-600">
-                                5.000₺ üzeri siparişlerde ücretsiz kargo. 14 gün içinde koşulsuz iade hakkı.
-                            </div>
+                        <details name="product-information">
+                            <summary>Teslimat ve iade <Plus size={17} aria-hidden="true" /></summary>
+                            <div>5.000₺ üzeri siparişlerde ücretsiz kargo. 14 gün içinde koşulsuz iade hakkı.</div>
                         </details>
                     </div>
                 </div>
@@ -534,11 +469,11 @@ export default function ProductDetailClient({
             {/* Reviews Section */}
             <section id="reviews" className="mt-24 pt-16 border-t border-gray-100">
                 <div className="max-w-5xl mx-auto">
-                    <div className="flex items-center gap-4 mb-10">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-10">
                         <h3 className="text-2xl font-bold tracking-tight">Değerlendirmeler</h3>
                         {reviewCount > 0 && (
                             <div className="flex items-center gap-2">
-                                {renderStars(avgRating, "text-base")}
+                                <RatingStars rating={avgRating} size={16} />
                                 <span className="text-sm text-gray-500">({reviewCount})</span>
                             </div>
                         )}
@@ -552,14 +487,15 @@ export default function ProductDetailClient({
                                 {[1, 2, 3, 4, 5].map(star => (
                                     <button
                                         key={star}
+                                        type="button"
+                                        aria-label={star + " yıldız"}
+                                        aria-pressed={reviewRating === star}
                                         onMouseEnter={() => setReviewHover(star)}
                                         onMouseLeave={() => setReviewHover(0)}
                                         onClick={() => setReviewRating(star)}
                                         className="transition-transform hover:scale-110"
                                     >
-                                        <span className={`material-symbols-outlined text-2xl ${(reviewHover || reviewRating) >= star ? "fill-icon text-primary" : "text-gray-300"}`}>
-                                            star
-                                        </span>
+                                        <RatingStar size={23} fill={(reviewHover || reviewRating) >= star ? 100 : 0} />
                                     </button>
                                 ))}
                             </div>
@@ -601,7 +537,7 @@ export default function ProductDetailClient({
                                         </div>
                                         <span className="text-xs text-gray-400">{new Date(review.createdAt).toLocaleDateString("tr-TR")}</span>
                                     </div>
-                                    {renderStars(review.rating, "text-sm")}
+                                    <RatingStars rating={review.rating} />
                                     {review.comment && (
                                         <p className="mt-3 text-sm text-gray-600 leading-relaxed">{review.comment}</p>
                                     )}
