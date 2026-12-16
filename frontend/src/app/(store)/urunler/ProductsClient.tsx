@@ -3,7 +3,7 @@
 import { Fragment, useState, useEffect, useRef, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal, X } from "lucide-react";
 import { formatPrice } from "@/lib/utils";
 import { getImageSrc } from "@/lib/image-helpers";
 import FavoriteButton from "@/components/store/FavoriteButton";
@@ -100,6 +100,7 @@ export default function ProductsClient({
     }, [currentHref, pending, request]);
 
     // Sidebar State
+    const filterPanel = useRef<HTMLDialogElement>(null);
     const [isFilterOpen, setIsFilterOpen] = useState(false);
     const [isSortOpen, setIsSortOpen] = useState(false);
 
@@ -179,7 +180,7 @@ export default function ProductsClient({
             values.forEach(value => params.append(slug, value));
         }
         navigate(params);
-        setIsFilterOpen(false);
+        filterPanel.current?.close();
     };
 
     const clearFilters = () => {
@@ -267,35 +268,39 @@ export default function ProductsClient({
 
     return (
         <main className="max-w-[1440px] w-full mx-auto px-2 sm:px-3 md:px-6 lg:px-12 pt-24 md:pt-28 pb-20 md:pb-24 relative overflow-x-hidden md:overflow-x-visible">
-            {isFilterOpen && (
-                <div className="fixed inset-0 bg-black/50 z-[60]" onClick={() => setIsFilterOpen(false)} />
-            )}
-
-            <aside className={`fixed top-0 left-0 h-full w-80 bg-white z-[70] transform transition-transform duration-300 ease-in-out shadow-2xl flex flex-col ${isFilterOpen ? "translate-x-0" : "-translate-x-full"}`}>
+            <dialog
+                id="catalog-filters"
+                ref={filterPanel}
+                aria-labelledby="catalog-filter-title"
+                onClose={() => setIsFilterOpen(filterPanel.current?.open ?? false)}
+                onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
+                className="store-filter-panel fixed inset-y-0 left-0 right-auto m-0 h-dvh max-h-none w-80 max-w-[calc(100vw-1rem)] overflow-hidden bg-white p-0 text-primary shadow-2xl"
+            >
+                <div className="flex h-full flex-col">
                 <div className="flex items-center justify-between p-6 border-b border-gray-100 flex-shrink-0">
-                    <h2 className="text-sm font-bold uppercase tracking-widest text-primary">Filtreler</h2>
-                    <button onClick={() => setIsFilterOpen(false)} className="p-2 hover:bg-gray-100 rounded-full transition-colors">
-                        <span className="material-symbols-outlined">close</span>
+                    <h2 id="catalog-filter-title" className="text-sm font-bold uppercase tracking-widest text-primary">Filtreler</h2>
+                    <button type="button" aria-label="Filtreleri kapat" onClick={() => filterPanel.current?.close()} className="grid min-h-11 min-w-11 place-items-center rounded-full hover:bg-gray-100 focus-visible:outline-2">
+                        <X size={20} aria-hidden="true" />
                     </button>
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-6 space-y-6 border-transparent">
                     {/* Categories - Multi Select */}
                     <div className="border-b border-gray-100 pb-6">
-                        <button onClick={() => toggleSection("categories")} className="flex items-center justify-between w-full group">
+                        <button aria-expanded={openSections.categories !== false} onClick={() => toggleSection("categories")} className="flex items-center justify-between w-full group">
                             <h3 className="text-xs font-bold uppercase tracking-widest text-gray-800 group-hover:text-primary transition-colors">Kategoriler</h3>
-                            <span className={`material-symbols-outlined text-gray-400 transition-transform ${openSections.categories !== false ? "rotate-180" : ""}`}>expand_more</span>
+                            <ChevronDown size={18} aria-hidden="true" className={`text-gray-500 motion-safe:transition-transform ${openSections.categories !== false ? "rotate-180" : ""}`} />
                         </button>
                         {openSections.categories !== false && (
                             <div className="space-y-3 mt-4">
                                 {categories.map((c) => (
-                                    <label key={c.id} className="flex items-center gap-3 cursor-pointer group select-none">
+                                    <label key={c.id} className="flex items-center gap-3 cursor-pointer group select-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-4">
                                         <div className={`w-4 h-4 border transition-colors flex items-center justify-center ${selectedCats.includes(c.slug) ? "bg-primary border-primary" : "border-gray-300 group-hover:border-primary"}`}>
-                                            {selectedCats.includes(c.slug) && <span className="material-symbols-outlined text-white text-xs">check</span>}
+                                            {selectedCats.includes(c.slug) && <Check size={12} aria-hidden="true" className="text-white" />}
                                         </div>
                                         <input
                                             type="checkbox"
-                                            className="hidden"
+                                            className="sr-only"
                                             checked={selectedCats.includes(c.slug)}
                                             onChange={() => toggleCategory(c.slug)}
                                         />
@@ -311,9 +316,9 @@ export default function ProductsClient({
                         const isOpen = openSections[`attr_${attr.slug}`];
                         return (
                             <div key={attr.id} className="border-b border-gray-100 pb-6">
-                                <button onClick={() => toggleSection(`attr_${attr.slug}`)} className="flex items-center justify-between w-full group">
+                                <button aria-expanded={isOpen} onClick={() => toggleSection(`attr_${attr.slug}`)} className="flex items-center justify-between w-full group">
                                     <h3 className="text-xs font-bold uppercase tracking-widest text-gray-800 group-hover:text-primary transition-colors">{attr.name}</h3>
-                                    <span className={`material-symbols-outlined text-gray-400 transition-transform ${isOpen ? "rotate-180" : ""}`}>expand_more</span>
+                                    <ChevronDown size={18} aria-hidden="true" className={`text-gray-500 motion-safe:transition-transform ${isOpen ? "rotate-180" : ""}`} />
                                 </button>
                                 {isOpen && (
                                     <div className="space-y-3 mt-4">
@@ -321,13 +326,13 @@ export default function ProductsClient({
                                         {attr.values.map((val) => {
                                             const isSelected = selectedAttributes[attr.slug]?.includes(val.slug);
                                             return (
-                                                <label key={val.id} className="flex items-center gap-3 cursor-pointer group select-none">
+                                                <label key={val.id} className="flex items-center gap-3 cursor-pointer group select-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-4">
                                                     <div className={`w-4 h-4 border transition-colors flex items-center justify-center ${isSelected ? "bg-primary border-primary" : "border-gray-300 group-hover:border-primary"}`}>
-                                                        {isSelected && <span className="material-symbols-outlined text-white text-xs">check</span>}
+                                                        {isSelected && <Check size={12} aria-hidden="true" className="text-white" />}
                                                     </div>
                                                     <input
                                                         type="checkbox"
-                                                        className="hidden"
+                                                        className="sr-only"
                                                         checked={!!isSelected}
                                                         onChange={() => toggleAttribute(attr.slug, val.slug)}
                                                     />
@@ -343,9 +348,9 @@ export default function ProductsClient({
 
                     {/* Price Range */}
                     <div className="pb-6">
-                        <button onClick={() => toggleSection("price")} className="flex items-center justify-between w-full group">
+                        <button aria-expanded={openSections.price !== false} onClick={() => toggleSection("price")} className="flex items-center justify-between w-full group">
                             <h3 className="text-xs font-bold uppercase tracking-widest text-gray-800 group-hover:text-primary transition-colors">Fiyat Aralığı</h3>
-                            <span className={`material-symbols-outlined text-gray-400 transition-transform ${openSections.price !== false ? "rotate-180" : ""}`}>expand_more</span>
+                            <ChevronDown size={18} aria-hidden="true" className={`text-gray-500 motion-safe:transition-transform ${openSections.price !== false ? "rotate-180" : ""}`} />
                         </button>
                         {openSections.price !== false && (
                             <div className="space-y-4 mt-4">
@@ -385,13 +390,14 @@ export default function ProductsClient({
                         Temizle
                     </button>
                 </div>
-            </aside>
+                </div>
+            </dialog>
 
             <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-8 md:mb-12 gap-4 md:gap-6 relative z-[20] w-full">
                 <div className="space-y-2 md:space-y-4 w-full">
                     <nav className="flex items-center flex-wrap gap-2 text-[10px] md:text-[11px] uppercase tracking-widest text-primary/40">
                         <Link href="/" className="hover:text-primary transition-colors">Anasayfa</Link>
-                        <span className="material-symbols-outlined text-[12px] md:text-[14px]">chevron_right</span>
+                        <ChevronRight size={14} aria-hidden="true" />
                         <span className="text-primary font-medium">Koleksiyon</span>
                     </nav>
                     <h1 ref={titleRef} tabIndex={-1} className="scroll-mt-24 text-2xl sm:text-3xl md:text-4xl font-light tracking-tight text-primary capitalize break-words focus-visible:outline-2 focus-visible:outline-offset-4">{getPageTitle()}</h1>
@@ -399,15 +405,28 @@ export default function ProductsClient({
                 </div>
 
                 <div className="flex items-center flex-wrap gap-2 sm:gap-4 w-full">
-                    <button onClick={() => setIsFilterOpen(true)} className="flex flex-1 md:flex-none items-center justify-center gap-1 sm:gap-2 px-3 sm:px-6 py-2 sm:py-3 border border-gray-200 hover:border-primary hover:bg-primary hover:text-white transition-all rounded group">
-                        <span className="material-symbols-outlined text-base sm:text-lg">tune</span>
+                    <button
+                        type="button"
+                        aria-haspopup="dialog"
+                        aria-controls="catalog-filters"
+                        aria-expanded={isFilterOpen}
+                        onClick={() => { filterPanel.current?.showModal(); setIsFilterOpen(true); }}
+                        className="flex min-h-11 flex-1 md:flex-none items-center justify-center gap-1 sm:gap-2 px-3 sm:px-6 py-2 sm:py-3 border border-gray-200 hover:border-primary hover:bg-primary hover:text-white transition-colors rounded group"
+                    >
+                        <SlidersHorizontal size={17} aria-hidden="true" />
                         <span className="text-[10px] sm:text-xs font-bold uppercase tracking-widest">Filtrele</span>
                     </button>
 
-                    <div className="relative z-[30] flex-1 md:flex-none">
+                    <div className="relative z-[30] flex-1 md:flex-none" onKeyDown={event => {
+                        if (event.key === "Escape" && isSortOpen) {
+                            setIsSortOpen(false);
+                            event.currentTarget.querySelector("button")?.focus();
+                        }
+                    }}>
                         <button
+                            aria-expanded={isSortOpen}
                             onClick={(e) => { e.stopPropagation(); setIsSortOpen(!isSortOpen); }}
-                            className="flex items-center gap-1 sm:gap-2 px-3 sm:px-4 py-2 sm:py-3 border border-gray-200 rounded hover:border-gray-300 transition-colors bg-white w-full justify-between"
+                            className="flex min-h-11 items-center gap-1 sm:gap-2 px-3 sm:px-4 py-2 sm:py-3 border border-gray-200 rounded hover:border-gray-300 transition-colors bg-white w-full justify-between"
                         >
                             <div className="flex items-center gap-1 sm:gap-2">
                                 <span className="text-[9px] sm:text-[10px] uppercase tracking-widest text-gray-400">Sırala:</span>
@@ -415,7 +434,7 @@ export default function ProductsClient({
                                     {SORT_OPTIONS.find(o => o.value === sort)?.label || "Önerilenler"}
                                 </span>
                             </div>
-                            <span className={`material-symbols-outlined text-xs sm:text-sm text-gray-400 transition-transform ${isSortOpen ? "rotate-180" : ""}`}>expand_more</span>
+                            <ChevronDown size={16} aria-hidden="true" className={`text-gray-500 motion-safe:transition-transform ${isSortOpen ? "rotate-180" : ""}`} />
                         </button>
 
                         {isSortOpen && (

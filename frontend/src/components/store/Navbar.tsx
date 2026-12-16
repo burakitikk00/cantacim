@@ -1,6 +1,7 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
+import { Gem, Heart, Search, ShoppingBag, UserRound } from "lucide-react";
 import { useCartStore } from "@/store/cart";
 import { useSession, signOut } from "next-auth/react";
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -8,6 +9,11 @@ import AuthSidebar from "../auth/AuthSidebar";
 import NotificationBell from "./NotificationBell";
 import Image from "next/image";
 import { searchProducts } from "@/app/actions/search";
+
+function CatalogLinkStatus() {
+    const { pending } = useLinkStatus();
+    return <span aria-hidden="true" data-pending={pending || undefined} className="store-link-pending pointer-events-none absolute inset-x-0 -bottom-1 h-px bg-current" />;
+}
 
 export default function Navbar() {
     const count = useCartStore((s) => s.items.length);
@@ -148,12 +154,13 @@ export default function Navbar() {
                 {/* Left: Logo & Navigation */}
                 <div className="flex items-center gap-12 relative z-10">
                     <Link href="/" className="text-2xl font-extrabold tracking-tighter flex items-center gap-2">
-                        <span className="material-symbols-outlined text-3xl">diamond</span>
+                        <Gem size={29} strokeWidth={1.45} aria-hidden="true" />
                         L&apos;ELITE
                     </Link>
                     <nav className={`hidden lg:flex items-center gap-8 transition-opacity duration-300 ${isSearchOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
-                        <Link href="/urunler" className="text-sm font-medium hover:text-primary/60 transition-colors">
+                        <Link href="/urunler" className="relative text-sm font-medium hover:text-primary/60 transition-colors">
                             Koleksiyon
+                            <CatalogLinkStatus />
                         </Link>
                         <Link href="/urunler?cat=cantalar" className="text-sm font-medium hover:text-primary/60 transition-colors">
                             Çantalar
@@ -302,17 +309,19 @@ export default function Navbar() {
                             setIsSearchOpen(true);
                             setTimeout(() => searchInputRef.current?.focus(), 50);
                         }}
+                        aria-label="Ara"
                         className="hover:opacity-60 transition-opacity flex items-center justify-center"
                     >
-                        <span className="material-symbols-outlined">search</span>
+                        <Search size={24} strokeWidth={1.45} aria-hidden="true" />
                     </button>
                     {/* Profile Dropdown */}
                     <div className="relative" ref={profileRef}>
                         <button
                             onClick={handleProfileClick}
+                            aria-label="Hesabım"
                             className="hover:opacity-60 transition-opacity"
                         >
-                            <span className="material-symbols-outlined">person</span>
+                            <UserRound size={24} strokeWidth={1.45} aria-hidden="true" />
                         </button>
 
                         {/* Dropdown Menu */}
@@ -365,10 +374,11 @@ export default function Navbar() {
 
                     <Link
                         href="/hesap/favorilerim"
+                        aria-label="Favorilerim"
                         onClick={handleAuthAction}
                         className="hover:opacity-60 transition-opacity relative"
                     >
-                        <span className="material-symbols-outlined">favorite</span>
+                        <Heart size={24} strokeWidth={1.45} aria-hidden="true" />
                         {favoriteCount > 0 && (
                             <span className="absolute -top-1 -right-1 bg-primary text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center">
                                 {favoriteCount}
@@ -378,10 +388,11 @@ export default function Navbar() {
 
                     <Link
                         href="/sepet"
+                        aria-label="Sepetim"
                         onClick={handleAuthAction}
                         className="hover:opacity-60 transition-opacity relative"
                     >
-                        <span className="material-symbols-outlined">shopping_bag</span>
+                        <ShoppingBag size={24} strokeWidth={1.45} aria-hidden="true" />
                         {count > 0 && (
                             <span className="absolute -top-1 -right-1 bg-primary text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center">
                                 {count}
