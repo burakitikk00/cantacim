@@ -3,7 +3,7 @@
 import { Fragment, useState, useEffect, useRef, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, SearchX, SlidersHorizontal, X } from "lucide-react";
 import { formatPrice } from "@/lib/utils";
 import { getImageSrc } from "@/lib/image-helpers";
 import FavoriteButton from "@/components/store/FavoriteButton";
@@ -430,7 +430,7 @@ export default function ProductsClient({
                         >
                             <div className="flex items-center gap-1 sm:gap-2">
                                 <span className="text-[9px] sm:text-[10px] uppercase tracking-widest text-gray-400">Sırala:</span>
-                                <span className="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-primary truncate max-w-[80px] sm:max-w-[none]">
+                                <span className="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-primary truncate max-w-[105px] max-[359px]:max-w-[72px] sm:max-w-none">
                                     {SORT_OPTIONS.find(o => o.value === sort)?.label || "Önerilenler"}
                                 </span>
                             </div>
@@ -462,7 +462,7 @@ export default function ProductsClient({
             <div aria-busy={pending}>
             {products.length === 0 ? (
                 <div className="text-center py-32 bg-gray-50 rounded-lg border border-dashed border-gray-200">
-                    <span className="material-symbols-outlined text-4xl text-gray-300 mb-4">search_off</span>
+                    <SearchX size={36} strokeWidth={1.4} aria-hidden="true" className="mx-auto mb-4 text-gray-400" />
                     <h3 className="text-lg font-medium text-gray-900">Ürün Bulunamadı</h3>
                     <p className="text-gray-500 mt-2 text-sm">Arama kriterlerinize uygun ürün bulunmamaktadır.</p>
                     <button onClick={clearFilters} className="mt-6 text-xs font-bold uppercase tracking-widest text-primary border-b border-primary pb-1 hover:text-primary/60 transition-colors">

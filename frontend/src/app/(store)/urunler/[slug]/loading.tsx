@@ -1,3 +1,5 @@
+import { ChevronDown, Gem, Heart, ShoppingBag } from "lucide-react";
+
 export default function ProductDetailLoading() {
     return (
         <main aria-busy="true" className="max-w-7xl mx-auto px-6 pt-28 md:pt-32 pb-16 relative">
@@ -23,7 +25,7 @@ export default function ProductDetailLoading() {
 
                     {/* Main Image */}
                     <div className="flex-1 aspect-[3/4] max-h-[600px] w-full bg-primary/5 rounded-xl flex items-center justify-center border border-primary/5">
-                        <span className="material-symbols-outlined text-primary/20 text-6xl">diamond</span>
+                        <Gem size={52} strokeWidth={1.4} aria-hidden="true" className="text-primary/20" />
                     </div>
                 </div>
 
@@ -66,10 +68,10 @@ export default function ProductDetailLoading() {
                     {/* Buttons Skeleton */}
                     <div className="flex gap-3 md:gap-4 pt-4">
                         <div className="flex-1 h-14 md:h-16 bg-gray-200 rounded-lg flex items-center justify-center">
-                            <span className="material-symbols-outlined text-gray-400">shopping_bag</span>
+                            <ShoppingBag size={20} aria-hidden="true" className="text-gray-400" />
                         </div>
                         <div className="size-14 md:size-16 bg-gray-100 rounded-lg border border-primary/5 flex items-center justify-center">
-                            <span className="material-symbols-outlined text-gray-300">favorite</span>
+                            <Heart size={20} aria-hidden="true" className="text-gray-400" />
                         </div>
                     </div>
 
@@ -77,15 +79,15 @@ export default function ProductDetailLoading() {
                     <div className="pt-8 space-y-0">
                         <div className="flex justify-between items-center py-6 border-t border-gray-100">
                             <div className="h-4 w-32 bg-gray-200 rounded"></div>
-                            <span className="material-symbols-outlined text-gray-300">expand_more</span>
+                            <ChevronDown size={22} aria-hidden="true" className="text-gray-400" />
                         </div>
                         <div className="flex justify-between items-center py-6 border-t border-gray-100">
                             <div className="h-4 w-32 bg-gray-200 rounded"></div>
-                            <span className="material-symbols-outlined text-gray-300">expand_more</span>
+                            <ChevronDown size={22} aria-hidden="true" className="text-gray-400" />
                         </div>
                         <div className="flex justify-between items-center py-6 border-t border-b border-gray-100">
                             <div className="h-4 w-32 bg-gray-200 rounded"></div>
-                            <span className="material-symbols-outlined text-gray-300">expand_more</span>
+                            <ChevronDown size={22} aria-hidden="true" className="text-gray-400" />
                         </div>
                     </div>
                 </div>

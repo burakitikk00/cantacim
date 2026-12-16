@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { Bell, Check, ShoppingBag } from "lucide-react";
+import { Bell, Check, ChevronDown, ChevronRight, CircleCheck, ShoppingBag, Star, StarHalf, X } from "lucide-react";
 import { formatPrice } from "@/lib/utils";
 import { getImageSrc } from "@/lib/image-helpers";
 import FavoriteButton from "@/components/store/FavoriteButton";
@@ -293,13 +293,13 @@ export default function ProductDetailClient({
         const hasHalf = rating - full >= 0.5;
         const empty = 5 - full - (hasHalf ? 1 : 0);
         return (
-            <div className="flex text-primary">
+            <div role="img" aria-label={`5 üzerinden ${rating.toLocaleString("tr-TR")} yıldız`} className={`flex text-primary ${size}`}>
                 {Array.from({ length: full }).map((_, i) => (
-                    <span key={`f${i}`} className={`material-symbols-outlined fill-icon ${size}`}>star</span>
+                    <Star key={`f${i}`} size="1em" aria-hidden="true" className="fill-current" />
                 ))}
-                {hasHalf && <span className={`material-symbols-outlined ${size}`}>star_half</span>}
+                {hasHalf && <StarHalf size="1em" aria-hidden="true" className="fill-current" />}
                 {Array.from({ length: empty }).map((_, i) => (
-                    <span key={`e${i}`} className={`material-symbols-outlined ${size} text-gray-300`}>star</span>
+                    <Star key={`e${i}`} size="1em" aria-hidden="true" className="text-gray-400" />
                 ))}
             </div>
         );
@@ -313,7 +313,7 @@ export default function ProductDetailClient({
                     <div className="bg-red-700 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 max-w-sm">
                         <p role="alert" className="flex-1 text-sm font-medium">{alertMessage}</p>
                         <button type="button" aria-label="Mesajı kapat" onClick={() => setAlertMessage(null)} className="ml-2 hover:opacity-70">
-                            <span className="material-symbols-outlined text-lg">close</span>
+                            <X size={18} aria-hidden="true" />
                         </button>
                     </div>
                 </div>
@@ -322,11 +322,11 @@ export default function ProductDetailClient({
             {/* Breadcrumbs */}
             <nav className="flex flex-wrap items-center gap-1 md:gap-2 text-[10px] md:text-xs font-medium text-gray-400 uppercase tracking-normal md:tracking-widest mb-6 md:mb-12">
                 <Link href="/" className="hover:text-primary transition-colors">Ana Sayfa</Link>
-                <span className="material-symbols-outlined text-xs">chevron_right</span>
+                <ChevronRight size={12} aria-hidden="true" />
                 <Link href="/urunler" className="hover:text-primary transition-colors">Ürünler</Link>
-                <span className="material-symbols-outlined text-xs">chevron_right</span>
+                <ChevronRight size={12} aria-hidden="true" />
                 <Link href={`/urunler?cat=${product.category.slug}`} className="hover:text-primary transition-colors">{product.category.name}</Link>
-                <span className="material-symbols-outlined text-xs text-primary/30">chevron_right</span>
+                <ChevronRight size={12} aria-hidden="true" className="text-primary/30" />
                 <span className="text-primary">{product.name}</span>
             </nav>
 
@@ -517,7 +517,7 @@ export default function ProductDetailClient({
                         <details className="group border-t border-gray-100" open>
                             <summary className="flex justify-between items-center py-6 cursor-pointer list-none">
                                 <span className="text-xs font-bold uppercase tracking-widest">Ürün Açıklaması</span>
-                                <span className="material-symbols-outlined transition-transform group-open:rotate-180">expand_more</span>
+                                <ChevronDown size={23} aria-hidden="true" className="motion-safe:transition-transform group-open:rotate-180" />
                             </summary>
                             <div
                                 className="pb-8 text-sm leading-relaxed text-gray-600"
@@ -527,7 +527,7 @@ export default function ProductDetailClient({
                         <details className="group border-t border-gray-100">
                             <summary className="flex justify-between items-center py-6 cursor-pointer list-none">
                                 <span className="text-xs font-bold uppercase tracking-widest">Materyal & Bakım</span>
-                                <span className="material-symbols-outlined transition-transform group-open:rotate-180">expand_more</span>
+                                <ChevronDown size={23} aria-hidden="true" className="motion-safe:transition-transform group-open:rotate-180" />
                             </summary>
                             <div className="pb-8 text-sm leading-relaxed text-gray-600">
                                 Profesyonel deri temizliği önerilir. Doğrudan güneş ışığına ve neme maruz bırakmayınız.
@@ -536,7 +536,7 @@ export default function ProductDetailClient({
                         <details className="group border-t border-b border-gray-100">
                             <summary className="flex justify-between items-center py-6 cursor-pointer list-none">
                                 <span className="text-xs font-bold uppercase tracking-widest">Teslimat & İade</span>
-                                <span className="material-symbols-outlined transition-transform group-open:rotate-180">expand_more</span>
+                                <ChevronDown size={23} aria-hidden="true" className="motion-safe:transition-transform group-open:rotate-180" />
                             </summary>
                             <div className="pb-8 text-sm leading-relaxed text-gray-600">
                                 5.000₺ üzeri siparişlerde ücretsiz kargo. 14 gün içinde koşulsuz iade hakkı.
@@ -570,11 +570,11 @@ export default function ProductDetailClient({
                                         onMouseEnter={() => setReviewHover(star)}
                                         onMouseLeave={() => setReviewHover(0)}
                                         onClick={() => setReviewRating(star)}
+                                        aria-label={`${star} yıldız`}
+                                        aria-pressed={reviewRating === star}
                                         className="transition-transform hover:scale-110"
                                     >
-                                        <span className={`material-symbols-outlined text-2xl ${(reviewHover || reviewRating) >= star ? "fill-icon text-primary" : "text-gray-300"}`}>
-                                            star
-                                        </span>
+                                        <Star size={24} aria-hidden="true" className={(reviewHover || reviewRating) >= star ? "fill-current text-primary" : "text-gray-400"} />
                                     </button>
                                 ))}
                             </div>
@@ -598,7 +598,7 @@ export default function ProductDetailClient({
 
                     {reviewSubmitted && (
                         <div role="status" className="mb-12 p-6 bg-green-50 rounded-xl border border-green-100 text-center">
-                            <span className="material-symbols-outlined text-green-600 text-3xl mb-2">check_circle</span>
+                            <CircleCheck size={29} aria-hidden="true" className="mx-auto mb-2 text-green-600" />
                             <p className="text-sm font-medium text-green-700">Değerlendirmeniz başarıyla gönderildi! Onaylandıktan sonra yayınlanacaktır.</p>
                         </div>
                     )}
