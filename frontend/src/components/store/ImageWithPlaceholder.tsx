@@ -3,7 +3,8 @@
 import { useState, type ImgHTMLAttributes } from "react";
 import { IMAGE_FALLBACK_SRC } from "@/lib/image-helpers";
 
-type ProductImageProps = Omit<ImgHTMLAttributes<HTMLImageElement>, "onLoad" | "onError"> & {
+type ProductImageProps = Omit<ImgHTMLAttributes<HTMLImageElement>, "src" | "onLoad" | "onError"> & {
+    src?: string;
     retainPrevious?: boolean;
 };
 
