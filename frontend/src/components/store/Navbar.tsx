@@ -150,7 +150,7 @@ export default function Navbar() {
 
     return (
         <header className="fixed top-0 left-0 right-0 z-50 border-b border-primary/5 glass-header">
-            <div className="max-w-[1440px] mx-auto px-6 h-20 flex items-center justify-between">
+            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-20 flex items-center justify-between">
                 {/* Left: Logo & Navigation */}
                 <div className="flex items-center gap-12 relative z-10">
                     <Link href="/" className="text-2xl font-extrabold tracking-tighter flex items-center gap-2">
@@ -300,7 +300,7 @@ export default function Navbar() {
                 </div>
 
                 {/* Right: Actions */}
-                <div className="flex items-center gap-6 relative z-10">
+                <div className="flex items-center gap-3 sm:gap-6 relative z-10">
                     {/* Search Trigger Icon */}
                     <button
                         ref={searchTriggerRef}

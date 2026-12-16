@@ -58,10 +58,10 @@ const SORT_OPTIONS = [
 ];
 
 function getPageLinks(current: number, total: number) {
+    const middle = Math.min(Math.max(current, 3), total - 2);
     const pages = total <= 7
         ? Array.from({ length: total }, (_, index) => index + 1)
-        : [...new Set([1, current - 1, current, current + 1, total])]
-            .filter(page => page >= 1 && page <= total).sort((a, b) => a - b);
+        : [1, middle - 1, middle, middle + 1, total];
 
     return pages.map((page, index) => ({ page, gap: index > 0 && page - pages[index - 1] > 1 }));
 }
