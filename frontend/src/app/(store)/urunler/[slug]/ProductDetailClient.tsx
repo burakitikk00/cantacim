@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
+import { Bell, Check, ShoppingBag } from "lucide-react";
 import { formatPrice } from "@/lib/utils";
 import { getImageSrc } from "@/lib/image-helpers";
 import FavoriteButton from "@/components/store/FavoriteButton";
@@ -82,23 +83,28 @@ export default function ProductDetailClient({
     const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(null);
     const [selectedAttributes, setSelectedAttributes] = useState<Record<string, string>>({});
     const [alertMessage, setAlertMessage] = useState<string | null>(null);
-    const [alertType, setAlertType] = useState<'success' | 'error'>('error');
     const [notifyRequested, setNotifyRequested] = useState(false);
+    const [notifyPending, setNotifyPending] = useState(false);
     const [isAddingToCart, setIsAddingToCart] = useState(false);
+    const [addedToCart, setAddedToCart] = useState<string | null>(null);
+    const cartFeedbackTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
     // Review form
     const [reviewRating, setReviewRating] = useState(0);
     const [reviewComment, setReviewComment] = useState("");
     const [reviewSubmitted, setReviewSubmitted] = useState(false);
+    const [reviewPending, setReviewPending] = useState(false);
     const [reviewHover, setReviewHover] = useState(0);
 
     const cartStore = useCartStore();
+    const notifyKey = `stock-notify-${product.id}`;
 
     // Check localStorage for stock notification
     useEffect(() => {
-        const notified = localStorage.getItem(`stock-notify-${product.id}`);
-        if (notified) setNotifyRequested(true);
-    }, [product.id]);
+        setNotifyRequested(!!localStorage.getItem(notifyKey));
+    }, [notifyKey]);
+
+    useEffect(() => () => clearTimeout(cartFeedbackTimer.current), []);
 
     // Auto-hide alert
     useEffect(() => {
@@ -190,61 +196,48 @@ export default function ProductDetailClient({
     const mainImage = getImageSrc(displayImages[selectedImgIndex]);
     const isOutOfStock = selectedVariant ? selectedVariant.stock === 0 : false;
     const allVariantsOutOfStock = product.variants.length > 0 && product.variants.every(v => v.stock === 0);
+    const cartVariant = selectedVariant || (product.variants.length === 1 ? product.variants[0] : null);
+    const cartAdded = !!cartVariant && addedToCart === cartVariant.id;
 
     const handleAddToCart = async () => {
-        // If product has variations but none selected
+        if (isAddingToCart) return;
         if (hasVariations && !selectedVariant) {
-            setAlertType('error');
-            setAlertMessage("Sepete eklenmedi! Lütfen varyasyon seçiniz.");
+            setAlertMessage("Sepete eklemek için lütfen bir varyasyon seçin.");
             return;
         }
 
         if (isOutOfStock || allVariantsOutOfStock) return;
+        if (!cartVariant) {
+            setAlertMessage("Bu ürün şu anda sepete eklenemiyor.");
+            return;
+        }
 
+        clearTimeout(cartFeedbackTimer.current);
+        setAddedToCart(null);
+        setAlertMessage(null);
         setIsAddingToCart(true);
         try {
-            // Use zustand for local state
-            if (selectedVariant) {
-                const variantLabel = selectedVariant.attributes.map(a => a.attributeValue.value).join(" / ");
-                cartStore.addItem({
-                    variantId: selectedVariant.id,
-                    productId: product.id,
-                    categoryId: product.categoryId,
-                    productName: product.name,
-                    variantLabel,
-                    price: discountedPrice || Number(selectedVariant.price),
-                    originalPrice: Number(selectedVariant.price),
-                    isDiscounted: !!discountedPrice,
-                    image: selectedVariant.image || product.images[0],
-                    sku: selectedVariant.sku,
-                });
-            } else if (product.variants.length === 1) {
-                // Single variant, no attributes
-                const v = product.variants[0];
-                cartStore.addItem({
-                    variantId: v.id,
-                    productId: product.id,
-                    categoryId: product.categoryId,
-                    productName: product.name,
-                    variantLabel: "",
-                    price: discountedPrice || Number(v.price),
-                    originalPrice: Number(v.price),
-                    isDiscounted: !!discountedPrice,
-                    image: v.image || product.images[0],
-                    sku: v.sku,
-                });
+            const result = await addToCart(cartVariant.id);
+            if (!result.success && !result.guest) {
+                setAlertMessage(result.error || "Ürün sepete eklenemedi.");
+                return;
             }
 
-            // Also sync to DB
-            const variantId = selectedVariant?.id || product.variants[0]?.id;
-            if (variantId) {
-                await addToCart(variantId);
-            }
-
-            setAlertType('success');
-            setAlertMessage("Ürün sepete eklendi.");
+            cartStore.addItem({
+                variantId: cartVariant.id,
+                productId: product.id,
+                categoryId: product.categoryId,
+                productName: product.name,
+                variantLabel: cartVariant.attributes.map(attribute => attribute.attributeValue.value).join(" / "),
+                price: discountedPrice ?? Number(cartVariant.price),
+                originalPrice: Number(cartVariant.price),
+                isDiscounted: discountedPrice !== null,
+                image: cartVariant.image || product.images[0],
+                sku: cartVariant.sku,
+            });
+            setAddedToCart(cartVariant.id);
+            cartFeedbackTimer.current = setTimeout(() => setAddedToCart(null), 1600);
         } catch {
-            setAlertType('error');
             setAlertMessage("Sepete eklenirken bir hata oluştu.");
         } finally {
             setIsAddingToCart(false);
@@ -252,35 +245,45 @@ export default function ProductDetailClient({
     };
 
     const handleNotifyMe = async () => {
-        if (notifyRequested) return;
+        if (notifyRequested || notifyPending) return;
         const variantId = selectedVariant?.id || product.variants[0]?.id;
         if (!variantId) return;
 
-        const result = await subscribeStockNotification(variantId);
-        if (result.success) {
-            setNotifyRequested(true);
-            localStorage.setItem(`stock-notify-${product.id}`, "true");
-        } else {
-            setAlertType('error');
-            setAlertMessage(result.error || "Bir hata oluştu.");
+        setAlertMessage(null);
+        setNotifyPending(true);
+        try {
+            const result = await subscribeStockNotification(variantId);
+            if (result.success) {
+                setNotifyRequested(true);
+                localStorage.setItem(notifyKey, "true");
+            } else {
+                setAlertMessage(result.error || "Stok bildirimi kaydedilemedi.");
+            }
+        } catch {
+            setAlertMessage("Stok bildirimi kaydedilemedi. Tekrar deneyin.");
+        } finally {
+            setNotifyPending(false);
         }
     };
 
     const handleSubmitReview = async () => {
-        if (!reviewableOrderId || reviewRating === 0) return;
+        if (!reviewableOrderId || reviewRating === 0 || reviewPending) return;
 
-        const result = await submitReview({
-            productId: product.id,
-            orderId: reviewableOrderId,
-            rating: reviewRating,
-            comment: reviewComment,
-        });
-
-        if (result.success) {
-            setReviewSubmitted(true);
-        } else {
-            setAlertType('error');
-            setAlertMessage(result.error || "Yorum gönderilemedi.");
+        setAlertMessage(null);
+        setReviewPending(true);
+        try {
+            const result = await submitReview({
+                productId: product.id,
+                orderId: reviewableOrderId,
+                rating: reviewRating,
+                comment: reviewComment,
+            });
+            if (result.success) setReviewSubmitted(true);
+            else setAlertMessage(result.error || "Yorum gönderilemedi.");
+        } catch {
+            setAlertMessage("Yorum gönderilemedi. Tekrar deneyin.");
+        } finally {
+            setReviewPending(false);
         }
     };
 
@@ -306,11 +309,10 @@ export default function ProductDetailClient({
         <main className="max-w-7xl mx-auto px-6 pt-28 md:pt-32 pb-16 relative">
             {/* Alert Toast */}
             {alertMessage && (
-                <div className="fixed top-24 right-6 z-[100] animate-slide-in-right">
-                    <div className={`${alertType === 'success' ? 'bg-green-600' : 'bg-red-600'} text-white px-6 py-4 rounded-xl shadow-2xl flex items-center gap-3 max-w-sm`}>
-                        <span className="material-symbols-outlined text-xl">{alertType === 'success' ? 'check_circle' : 'error'}</span>
-                        <p className="text-sm font-medium">{alertMessage}</p>
-                        <button onClick={() => setAlertMessage(null)} className="ml-2 hover:opacity-70">
+                <div className="fixed top-24 right-4 left-4 sm:left-auto sm:right-6 z-[100]">
+                    <div className="bg-red-700 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 max-w-sm">
+                        <p role="alert" className="flex-1 text-sm font-medium">{alertMessage}</p>
+                        <button type="button" aria-label="Mesajı kapat" onClick={() => setAlertMessage(null)} className="ml-2 hover:opacity-70">
                             <span className="material-symbols-outlined text-lg">close</span>
                         </button>
                     </div>
@@ -478,27 +480,33 @@ export default function ProductDetailClient({
                     )}
 
                     {/* Actions */}
+                    <p role="status" className="sr-only">
+                        {isAddingToCart ? "Sepete ekleniyor." : cartAdded ? "Ürün sepete eklendi." : notifyPending ? "Stok bildirimi kaydediliyor." : notifyRequested ? "Bildirim kaydınız alındı." : ""}
+                    </p>
                     <div className="flex gap-3 md:gap-4 pt-2 md:pt-4">
                         {(isOutOfStock || allVariantsOutOfStock) ? (
                             <button
                                 onClick={handleNotifyMe}
-                                disabled={notifyRequested}
+                                disabled={notifyRequested || notifyPending}
+                                aria-busy={notifyPending}
                                 className={`flex-1 h-14 md:h-16 rounded-lg font-bold uppercase tracking-widest text-[11px] md:text-sm flex items-center justify-center gap-2 transition-colors ${notifyRequested
                                     ? "bg-gray-200 text-gray-500 cursor-not-allowed"
                                     : "bg-orange-500 text-white hover:bg-orange-600"
                                     }`}
                             >
-                                <span className="material-symbols-outlined text-lg md:text-xl">notifications_active</span>
-                                {notifyRequested ? "Bildirim Kaydınız Alındı" : "Gelince Haber Ver"}
+                                {notifyRequested ? <Check size={19} aria-hidden="true" /> : <Bell size={19} aria-hidden="true" />}
+                                {notifyPending ? "Kaydediliyor…" : notifyRequested ? "Bildirim Kaydınız Alındı" : "Gelince Haber Ver"}
                             </button>
                         ) : (
                             <button
                                 onClick={handleAddToCart}
                                 disabled={isAddingToCart}
-                                className="flex-1 bg-primary text-white h-14 md:h-16 rounded-lg font-bold uppercase tracking-widest text-[11px] md:text-sm hover:bg-black transition-colors flex items-center justify-center gap-2 disabled:opacity-70"
+                                aria-busy={isAddingToCart}
+                                aria-label={cartAdded && !isAddingToCart ? "Tekrar sepete ekle" : undefined}
+                                className="flex-1 bg-primary text-white h-14 md:h-16 rounded-lg font-bold uppercase tracking-widest text-[11px] md:text-sm hover:bg-black transition-[background-color,scale] duration-[120ms] motion-safe:active:scale-[0.98] flex items-center justify-center gap-2 disabled:opacity-70"
                             >
-                                <span className="material-symbols-outlined text-lg md:text-xl">shopping_bag</span>
-                                {isAddingToCart ? "Ekleniyor..." : "Sepete Ekle"}
+                                {cartAdded ? <Check size={19} aria-hidden="true" /> : <ShoppingBag size={19} aria-hidden="true" />}
+                                {isAddingToCart ? "Ekleniyor…" : cartAdded ? "Sepete eklendi" : "Sepete Ekle"}
                             </button>
                         )}
                         <FavoriteButton productId={product.id} variant="detail" iconSize="text-xl md:text-2xl" />
@@ -579,16 +587,17 @@ export default function ProductDetailClient({
                             />
                             <button
                                 onClick={handleSubmitReview}
-                                disabled={reviewRating === 0}
+                                disabled={reviewRating === 0 || reviewPending}
+                                aria-busy={reviewPending}
                                 className="bg-primary text-white px-8 py-3 rounded-lg text-xs font-bold uppercase tracking-widest hover:bg-black transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                             >
-                                Değerlendirmeyi Gönder
+                                {reviewPending ? "Gönderiliyor…" : "Değerlendirmeyi Gönder"}
                             </button>
                         </div>
                     )}
 
                     {reviewSubmitted && (
-                        <div className="mb-12 p-6 bg-green-50 rounded-xl border border-green-100 text-center">
+                        <div role="status" className="mb-12 p-6 bg-green-50 rounded-xl border border-green-100 text-center">
                             <span className="material-symbols-outlined text-green-600 text-3xl mb-2">check_circle</span>
                             <p className="text-sm font-medium text-green-700">Değerlendirmeniz başarıyla gönderildi! Onaylandıktan sonra yayınlanacaktır.</p>
                         </div>

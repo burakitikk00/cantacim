@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useTransition } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -12,6 +12,7 @@ export default function PaymentClient({ initialAddresses, settings }: { initialA
     const router = useRouter();
     const { items: cartItems, totalPrice, selectedCoupon } = useCartStore();
     const [isMounted, setIsMounted] = useState(false);
+    const [isOpeningConfirmation, startConfirmation] = useTransition();
     const [selectedShipping, setSelectedShipping] = useState<string>("");
     const [billingSameAsShipping, setBillingSameAsShipping] = useState(true);
     const [isFlipped, setIsFlipped] = useState(false);
@@ -181,9 +182,10 @@ export default function PaymentClient({ initialAddresses, settings }: { initialA
     const [isAddressExpanded, setIsAddressExpanded] = useState(false);
 
     const handleCompleteOrder = () => {
+        if (isOpeningConfirmation || !selectedAddressId) return;
         const rawNum = getRawCardNumber();
         const last4 = rawNum.length >= 4 ? rawNum.slice(-4) : "0000";
-        router.push(`/odeme/onay?shipping=${selectedShipping}&address=${selectedAddressId}&bank=${encodeURIComponent(detectedBank)}&brand=${encodeURIComponent(cardBrand)}&last4=${last4}`);
+        startConfirmation(() => router.push(`/odeme/onay?shipping=${selectedShipping}&address=${selectedAddressId}&bank=${encodeURIComponent(detectedBank)}&brand=${encodeURIComponent(cardBrand)}&last4=${last4}`));
     };
 
     const handleAddressSelect = (id: string) => {
@@ -723,11 +725,13 @@ export default function PaymentClient({ initialAddresses, settings }: { initialA
                         {/* Complete Order Button */}
                         <button
                             onClick={handleCompleteOrder}
-                            disabled={!selectedAddressId}
+                            disabled={!selectedAddressId || isOpeningConfirmation}
+                            aria-busy={isOpeningConfirmation}
                             className="w-full bg-primary text-white py-5 rounded-xl font-bold uppercase tracking-[0.2em] text-sm hover:opacity-90 transition-all shadow-lg hover:shadow-xl active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                            Siparişi Tamamla
+                            {isOpeningConfirmation ? "Onay ekranı açılıyor…" : "Siparişi Tamamla"}
                         </button>
+                        <p role="status" className="sr-only">{isOpeningConfirmation ? "Onay ekranı açılıyor." : ""}</p>
 
                         {/* Trust Badges */}
                         <div className="mt-8 flex flex-col items-center gap-4">

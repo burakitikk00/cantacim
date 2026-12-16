@@ -122,8 +122,12 @@ export default function OnayClient({ address, settings, shippingMethod, last4, b
     };
 
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [orderCreated, setOrderCreated] = useState(false);
+    const [submitError, setSubmitError] = useState<string | null>(null);
 
     const handleConfirmOrder = async () => {
+        if (isSubmitting || orderCreated) return;
+        setSubmitError(null);
         setIsSubmitting(true);
         try {
             const orderData = {
@@ -137,14 +141,15 @@ export default function OnayClient({ address, settings, shippingMethod, last4, b
             const result = await createOrder(orderData);
 
             if (result.success) {
+                setOrderCreated(true);
                 clearCart();
                 router.push("/hesap/siparisler"); // Redirect to orders page so user can see it right away
             } else {
-                alert(result.error || "Sipariş oluşturulurken bir hata oluştu.");
+                setSubmitError(result.error || "Sipariş oluşturulamadı. Tekrar deneyin.");
             }
         } catch (error) {
             console.error(error);
-            alert("Bir hata oluştu.");
+            setSubmitError("Sipariş oluşturulamadı. Tekrar deneyin.");
         } finally {
             setIsSubmitting(false);
         }
@@ -313,11 +318,12 @@ export default function OnayClient({ address, settings, shippingMethod, last4, b
 
                         <button
                             onClick={handleConfirmOrder}
-                            disabled={isSubmitting}
+                            disabled={isSubmitting || orderCreated}
+                            aria-busy={isSubmitting}
                             className="w-full bg-primary text-white py-5 rounded-xl font-bold uppercase tracking-[0.2em] text-sm hover:opacity-90 transition-all shadow-lg hover:shadow-xl active:scale-[0.98] flex items-center justify-center gap-2 disabled:opacity-50"
                         >
-                            {isSubmitting ? (
-                                <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white"></div>
+                            {orderCreated ? "Sipariş oluşturuldu" : isSubmitting ? (
+                                "Sipariş oluşturuluyor…"
                             ) : (
                                 <>
                                     <span className="material-symbols-outlined text-lg">check_circle</span>
@@ -325,6 +331,8 @@ export default function OnayClient({ address, settings, shippingMethod, last4, b
                                 </>
                             )}
                         </button>
+                        <p role="status" className="sr-only">{orderCreated ? "Sipariş oluşturuldu. Siparişleriniz açılıyor." : isSubmitting ? "Sipariş oluşturuluyor." : ""}</p>
+                        {submitError && <p role="alert" className="mt-3 text-sm text-red-700">{submitError}</p>}
 
                         <div className="mt-6 text-center">
                             <p className="text-xs text-zinc-400 leading-relaxed">

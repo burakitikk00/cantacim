@@ -9,7 +9,7 @@ export async function addToCart(variantId: string) {
     try {
         const session = await getServerSession(authOptions);
         if (!session?.user?.id) {
-            return { success: false, error: "Giriş yapmalısınız." };
+            return { success: false, guest: true, error: "Giriş yapmalısınız." };
         }
 
         const variant = await db.productVariant.findUnique({

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useSession } from "next-auth/react";
+import { Heart } from "lucide-react";
 import { toggleFavorite } from "@/actions/favorite";
 import AuthSidebar from "../auth/AuthSidebar";
 
@@ -64,7 +65,7 @@ export default function FavoriteButton({
     const [isFavorited, setIsFavorited] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const [isAuthOpen, setIsAuthOpen] = useState(false);
-    const [isAnimating, setIsAnimating] = useState(false);
+    const [error, setError] = useState(false);
 
     // Load favorited state from global cache (tek API çağrısı)
     useEffect(() => {
@@ -74,6 +75,12 @@ export default function FavoriteButton({
             });
         }
     }, [status, productId]);
+
+    useEffect(() => {
+        if (!error) return;
+        const timer = setTimeout(() => setError(false), 4000);
+        return () => clearTimeout(timer);
+    }, [error]);
 
     // favoriteChanged event'ını dinle → cache'i temizle ve yeniden çek
     useEffect(() => {
@@ -98,10 +105,10 @@ export default function FavoriteButton({
             return;
         }
 
-        if (isLoading) return;
+        if (isLoading || status === "loading") return;
 
         setIsLoading(true);
-        setIsAnimating(true);
+        setError(false);
 
         // Optimistic update
         const previousState = isFavorited;
@@ -111,40 +118,46 @@ export default function FavoriteButton({
             const result = await toggleFavorite(productId);
             if (result.error) {
                 setIsFavorited(previousState);
+                setError(true);
+                return;
             }
             // Cache'i temizle ve event gönder
             invalidateFavoriteCache();
             window.dispatchEvent(new CustomEvent("favoriteChanged"));
         } catch {
             setIsFavorited(previousState);
+            setError(true);
         } finally {
             setIsLoading(false);
-            setTimeout(() => setIsAnimating(false), 300);
         }
     }, [status, isLoading, isFavorited, productId]);
 
-    const overlayClasses = `absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full shadow-sm backdrop-blur transition-all duration-300 ${isFavorited
+    const overlayClasses = `absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full shadow-sm backdrop-blur ${isFavorited
         ? "bg-red-50 text-red-500"
         : "bg-white/90 text-primary hover:bg-red-50 hover:text-red-500"
-        } ${isAnimating ? "scale-125" : "scale-100"}`;
+        }`;
 
-    const detailClasses = `size-14 md:size-16 border-2 rounded-lg flex items-center justify-center transition-all duration-300 ${isFavorited
+    const detailClasses = `size-14 md:size-16 border-2 rounded-lg flex items-center justify-center ${isFavorited
         ? "border-red-200 bg-red-50 text-red-500"
         : "border-gray-100 hover:border-gray-200 hover:bg-gray-50"
-        } ${isAnimating ? "scale-110" : "scale-100"}`;
+        }`;
 
     return (
         <>
             <button
+                type="button"
                 onClick={handleClick}
-                disabled={isLoading}
-                className={className || (variant === "overlay" ? overlayClasses : detailClasses)}
+                disabled={isLoading || status === "loading"}
+                aria-busy={isLoading}
+                aria-pressed={isFavorited}
+                aria-label="Favori"
+                className={`${className || (variant === "overlay" ? overlayClasses : detailClasses)} z-10 transition-[color,background-color,border-color,scale] duration-[120ms] motion-safe:active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`}
                 title={isFavorited ? "Favorilerden kaldır" : "Favorilere ekle"}
             >
-                <span className={`material-symbols-outlined ${isFavorited ? "fill" : ""} ${iconSize} transition-all duration-300`}>
-                    favorite
-                </span>
+                <Heart aria-hidden="true" size="1em" strokeWidth={1.6} className={`${iconSize} ${isFavorited ? "fill-current" : ""}`} />
             </button>
+            <span role="status" className="sr-only">{error ? "Favori güncellenemedi. Tekrar deneyin." : ""}</span>
+            {error && <span aria-hidden="true" className="pointer-events-none fixed bottom-5 left-1/2 z-[80] w-max max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-lg bg-primary px-4 py-2.5 text-center text-xs text-white shadow-lg">Favori güncellenemedi. Tekrar deneyin.</span>}
             <AuthSidebar isOpen={isAuthOpen} onClose={() => setIsAuthOpen(false)} />
         </>
     );
